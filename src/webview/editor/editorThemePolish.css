@@ -146,6 +146,14 @@ body[data-editor-theme] .pdf-preview-live-content .rendered-markdown .markdown-a
     border-color: #d0d7de !important;
 }
 
+/*
+ * @style body[data-editor-theme] .pdf-preview-live-content .rendered-markdown code:not(pre code)
+ * PDFプレビューのインラインコードは、白い用紙で埋もれる #f5f5f5 ではなく、PDF・HTML出力(src/shared/printContentCss.ts)と同じ背景にする。
+ */
+body[data-editor-theme] .pdf-preview-live-content .rendered-markdown code:not(pre code) {
+    background: #dde3ea !important;
+}
+
 
 /*
  * @style body[data-editor-theme] .pdf-preview-live-content .rendered-markdown th

@@ -1,9 +1,21 @@
 /**
- * @fileoverview WebviewのHTML/PDF出力で共通する本文タイポグラフィと表の折り返しCSSを生成する。
+ * @fileoverview WebviewのHTML/PDF出力で共通する本文タイポグラフィと表の折り返しCSS、および出力(HTML/PDF/DOCX)で共通するインラインコードの背景CSSを生成する。
  * WebviewからExtension Hostへ渡すCSSと回帰テストが同じ出力規則を利用する。
  */
 import { DEFAULT_PDF_OPTIONS } from './protocol';
 import { fontFamilyForCss } from './fontFamily';
+
+/**
+ * 白地の出力(PDFプレビュー、PDF出力、HTML出力、DOCX出力)で、インラインコードの背景を本文と見分けられる濃さにするCSSを作る。
+ * DOCXは変換エンジンが描画した背景色を文字の網掛けにするため、同じ規則で網掛けの色が決まる。
+ * 白地との差がほとんどない #f5f5f5・#eff1f3 の背景では埋もれるため、ライトテーマのプレビューと同じ #dde3ea を使う。
+ * Marpスライドはテーマがコードの配色を持つため対象外にする。
+ * @param scope - 規則の前に付けるセレクター。組み込みCSSより後ろで上書きする場合は出力のルート要素を渡す。空文字なら文書全体。
+ * @returns インラインコードの背景の規則。
+ */
+export function paperInlineCodeCss(scope = ''): string {
+    return `${scope ? `${scope} ` : ''}:not(pre) > code:not(.marpit *){background:#dde3ea}`;
+}
 
 /**
  * HTML/PDF本文へ適用するフォントと基本レイアウトのCSSを作る。
@@ -31,6 +43,7 @@ table th[data-mve-short-value-label="true"]{white-space:nowrap;overflow-wrap:nor
 @media print and (max-width:400px){table th[data-mve-short-value-label="true"]{white-space:normal;overflow-wrap:anywhere}}
 pre{background:#f5f5f5;border:1px solid #ddd;border-radius:4px;padding:12px;overflow-wrap:anywhere;white-space:pre-wrap}
 blockquote,.markdown-alert{border-left:4px solid #3a70b8;margin:1em 0;padding:8px 14px;background:#f4f7fb}
+${paperInlineCodeCss()}
 img,svg{max-width:100%;height:auto}.page-break{break-after:page}.code-figure figcaption button{display:none}.table-of-contents ul{list-style:none;padding-left:0}.toc-level-2{padding-left:1em}.toc-level-3{padding-left:2em}
 `;
 }

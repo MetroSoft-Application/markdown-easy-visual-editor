@@ -3297,6 +3297,24 @@ try {
   if (resizedBottomScrollState.sourceGap > 1 || resizedBottomScrollState.previewGap > 1) {
     throw new Error(`pane resize or zoom did not preserve synchronized bottom: ${JSON.stringify(resizedBottomScrollState)}`);
   }
+  // 幅 850px 以下で上下に並ぶときは、境界線を縦方向へドラッグして行の分割比が変わること(横方向のままに戻る回帰の検出)。
+  const wideViewport = page.viewportSize();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.waitForFunction(
+  /** 境界線の向きが上下の並びに切り替わるまで待機する。 */
+  () => document.querySelector('.split-divider')?.getAttribute('aria-orientation') === 'horizontal');
+  const stackedBefore = await page.locator('.split-editor').evaluate(
+  (element) => getComputedStyle(element).gridTemplateRows);
+  const stackedBounds = await divider.boundingBox();
+  if (!stackedBounds) throw new Error('stacked split divider is not visible');
+  await page.mouse.move(stackedBounds.x + 40, stackedBounds.y + stackedBounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stackedBounds.x + 40, stackedBounds.y + stackedBounds.height / 2 + 80);
+  await page.mouse.up();
+  const stackedAfter = await page.locator('.split-editor').evaluate(
+  (element) => getComputedStyle(element).gridTemplateRows);
+  if (stackedBefore === stackedAfter) throw new Error(`stacked split divider did not resize vertically: ${stackedBefore}`);
+  if (wideViewport) await page.setViewportSize(wideViewport);
 
   await page.locator('.cm-scroller').dispatchEvent('wheel', { deltaY: 1 });
   await page.locator('.cm-scroller').evaluate(

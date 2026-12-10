@@ -2566,6 +2566,12 @@ body.mve-dragging-outline .outline-panel nav .outline-item {
         grid-template-rows: minmax(0, 1fr) !important;
     }
 
+    /* 上下に並ぶときは、ドラッグ中のカーソルも境界線と同じ row-resize にする。 */
+    .mve-resizing-split,
+    .mve-resizing-split * {
+        cursor: row-resize !important;
+    }
+
     .split-divider {
         cursor: row-resize;
         border-top: 1px solid var(--mve-border);

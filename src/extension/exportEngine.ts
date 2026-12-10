@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import path from 'node:path';
 import { getMessages } from '../shared/messages';
 import { headingNumberingCss, normalizeHeadingNumberingMode } from '../shared/headingNumbering';
+import { paperInlineCodeCss } from '../shared/printContentCss';
 import {
     DEFAULT_PDF_OPTIONS,
     type DocxExportSettings,
@@ -48,8 +49,9 @@ interface EngineArguments {
     pdfOptions: PdfOptions;
     htmlOptions?: HtmlExportOptions;
     /**
-     * エンジンが組み込みCSSの後ろへ追加する利用者のCSS（エンジン0.1.3以降の`customCss`）。見出し番号の付与だけに使う。
-     * 番号がない場合は渡さず、従来と同じ出力にする。
+     * エンジンが組み込みCSSの後ろへ追加する利用者のCSS（エンジン0.1.3以降の`customCss`）。
+     * インラインコードの背景を白地で見分けられる色にする規則を全形式へ渡す(DOCXは描画した背景色を文字の網掛けにする)。
+     * 見出し番号のCSSはPDF・HTMLだけに付ける。
      */
     customCss?: string;
     signal?: AbortSignal;
@@ -201,7 +203,12 @@ export async function exportWithEngine(
             footer: protectEngineOnlyPlaceholders(pdfOptions.footer)
         },
         htmlOptions: html,
-        customCss: exportHeadingNumberingCss(request.format, request.rendering.headingNumbering),
+        // 組み込みの規則(HTMLは .mve-html の #eff1f3、PDF・DOCXは .mve-print で背景なし)を、同じルートを付けて後ろから上書きする。
+        // 見出し番号のCSSはDOCXでは undefined になり、filter で除く。
+        customCss: [
+            paperInlineCodeCss(request.format === 'html' ? '.mve-html' : '.mve-print'),
+            exportHeadingNumberingCss(request.format, request.rendering.headingNumbering)
+        ].filter(Boolean).join('\n'),
         signal: request.signal
     };
     const paths = await loadExportEngine().convert(args);

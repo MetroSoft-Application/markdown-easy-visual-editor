@@ -25,6 +25,7 @@ import {
   HighlightStyle,
   LanguageDescription,
   syntaxHighlighting,
+  syntaxTree,
 } from "@codemirror/language";
 import {
   Annotation,
@@ -290,6 +291,95 @@ const sourceCodeLanguages = [
     support: yaml(),
   }),
 ] as const;
+
+/** インラインコード全体の背景の装飾(規則は EditorView.theme の .cm-mve-inline-code)。 */
+const inlineCodeBackground = Decoration.mark({ class: "cm-mve-inline-code" });
+
+/** 開き・閉じのバッククォートを詰める装飾。 */
+type BacktickTrim = { open: Decoration; close: Decoration };
+
+/**
+ * ビューごとの前回の装飾と、それを作ったときの構文木・表示範囲・フォント設定。
+ * 装飾の関数は選択の移動などを含む更新のたびに呼ばれるため、どれも変わっていなければ前回の装飾を返し、
+ * スタイルの読み取りと構文木の走査を省く(大きな文書での入力の CPU 時間の増加を抑える)。
+ */
+const inlineCodeCache = new WeakMap<
+  EditorView,
+  { tree: unknown; from: number; to: number; styleKey: string | null; trim?: BacktickTrim; set: DecorationSet }
+>();
+
+/**
+ * 現在のフォントでバッククォートを測り、字形の外側の余白からフォントサイズの 4% を残した分を詰める装飾を作る。
+ * 余白はフォントごとに違い(Yu Gothic UI などではほぼ 0)、固定値では字形が隣の文字に重なるため実測する。
+ * @param view - 対象のエディタービュー。
+ * @returns 詰めの装飾。文書に付く前でフォントサイズが読めない場合は undefined(次の呼び出しで測り直す)。canvas が使えない場合は詰め幅 0。
+ */
+function measureBacktickTrim(view: EditorView): BacktickTrim | undefined {
+  const style = getComputedStyle(view.contentDOM);
+  const size = parseFloat(style.fontSize);
+  if (!(size > 0)) return undefined;
+  const context = document.createElement("canvas").getContext("2d");
+  const metrics = context && ((context.font = `${style.fontSize} ${style.fontFamily}`), context.measureText("`"));
+  /**
+   * 字形の外側の余白(px)から、残す分を引いた詰め幅(em)を返す。
+   * @param space - 余白(px)。
+   * @returns 0 以上、0.01em 単位で切り捨てた詰め幅。
+   */
+  const toEm = (space: number) => {
+    const em = Math.floor((space / size - 0.04) * 100) / 100;
+    return em > 0 ? em : 0;
+  };
+  const left = metrics ? toEm(-metrics.actualBoundingBoxLeft) : 0;
+  const right = metrics ? toEm(metrics.width - metrics.actualBoundingBoxRight) : 0;
+  return {
+    open: Decoration.mark({ attributes: { style: `letter-spacing:-${right}em` } }),
+    close: Decoration.mark({ attributes: { style: `margin-left:-${left}em;letter-spacing:-${right}em` } }),
+  };
+}
+
+/**
+ * 表示範囲のインラインコード全体に背景を付け、囲むバッククォートと中身の間、および閉じの記号と背景の右端の間の余白を詰める装飾を返す。
+ * 開きの記号の左側は、詰めると直前の文字に重なるため詰めない。
+ * 斜体・太字・見出しの中も同じ詰め幅を使う。詰め幅はフォントサイズの 4% を残すため、字形の傾きや合成の太字の広がりでも隣の字形に重ならない。
+ * 詰めると要素の箱が重なり、要素ごとの背景が隣の字形を覆うため、背景は記号と中身を含む全体の装飾にだけ付ける。
+ * フォントは html 要素の style 属性(エディターのフォント設定と VS Code のフォント)が変わったときだけ測り直す。
+ * 詰め幅は em 単位のため、文字サイズの変更には測り直さずに追従する。
+ * @param view - 対象のエディタービュー。更新のたびに呼ばれる。
+ * @returns 装飾の集合。
+ */
+function inlineCodeDecorations(view: EditorView): DecorationSet {
+  const tree = syntaxTree(view.state);
+  const { from, to } = view.viewport;
+  const styleKey = document.documentElement.getAttribute("style");
+  const cached = inlineCodeCache.get(view);
+  const sameFont = cached?.styleKey === styleKey && cached.trim !== undefined;
+  if (sameFont && cached.tree === tree && cached.from === from && cached.to === to) return cached.set;
+  const trim = sameFont ? cached.trim : measureBacktickTrim(view);
+  const ranges: Range<Decoration>[] = [];
+  tree.iterate({
+    from,
+    to,
+    /**
+     * InlineCode ごとに背景と、閉じの記号がある場合は記号の詰めを加える。中のノードはたどらない。
+     * @param ref - 走査中のノード。
+     * @returns InlineCode の場合は false。
+     */
+    enter: (ref) => {
+      if (ref.name !== "InlineCode") return undefined;
+      const node = ref.node;
+      const open = node.firstChild;
+      const close = node.lastChild;
+      ranges.push(inlineCodeBackground.range(node.from, node.to));
+      if (trim && open && close && open.from !== close.from && close.name === "CodeMark") {
+        ranges.push(trim.open.range(open.from, open.to), trim.close.range(close.from, close.to));
+      }
+      return false;
+    },
+  });
+  const set = Decoration.set(ranges, true);
+  inlineCodeCache.set(view, { tree, from, to, styleKey, trim, set });
+  return set;
+}
 
 /**
  * VS CodeテーマのCSS変数を使ってMarkdown・コードの色を定義するCodeMirrorスタイル。
@@ -902,6 +992,7 @@ const SourceEditorView = forwardRef<TextEditorHandle, Props>(
             ),
             // 標準スタイルは濃い青を含むため使わず、明るいテーマ配色を1つだけ適用する。
             syntaxHighlighting(vscodeSyntaxHighlightStyle),
+            EditorView.decorations.of(inlineCodeDecorations),
             htmlUrlAttributeHighlightExtension,
             editorLinkNavigationExtension({
               /**
@@ -1078,6 +1169,17 @@ const SourceEditorView = forwardRef<TextEditorHandle, Props>(
                 padding: "18px 24px 42px",
                 fontFamily:
                   "var(--mve-editor-font-family, var(--vscode-editor-font-family, monospace))",
+              },
+              // インラインコード全体の背景(inlineCodeDecorations)。中の要素は背景を持たせず(詰めた記号が隣の字形を覆わないため)、
+              // 記号も中身と同じ文字色にする(記号用の色は新しい背景に対し 4.5:1 に届かないため)。
+              ".cm-mve-inline-code": {
+                backgroundColor:
+                  "var(--mve-theme-inline-code-bg, var(--vscode-textCodeBlock-background))",
+                color: "var(--mve-syntax-string)",
+              },
+              ".cm-mve-inline-code span": {
+                backgroundColor: "transparent",
+                color: "inherit",
               },
               ".cm-gutters": {
                 backgroundColor: "var(--vscode-editor-background)",

@@ -76,3 +76,22 @@ describe('source editor syntax colors', () => {
         });
     }
 });
+
+/**
+ * インラインコードの背景が本文背景・補助背景と見分けられ、その上のインラインコードの文字色(--mve-syntax-string)が読めることを検証する。
+ * 修正前はコードブロックと同じ背景(本文背景に対し約1.06:1)で埋もれていたため、1.2:1 以上を求める。
+ */
+describe('inline code background', () => {
+    for (const theme of ['light', 'dark'] as const) {
+        /** 背景の差と文字色のコントラストを、テーマごとに確認する。 */
+        it(`stands out in the ${theme} theme`, () => {
+            const variables = themeVariables(theme);
+            const background = variables.get('--mve-theme-inline-code-bg') as string;
+            expect(background).toBeDefined();
+            for (const name of BACKGROUND_VARIABLES) {
+                expect(contrast(background, variables.get(name) as string)).toBeGreaterThanOrEqual(1.2);
+            }
+            expect(contrast(variables.get('--mve-syntax-string') as string, background)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+        });
+    }
+});

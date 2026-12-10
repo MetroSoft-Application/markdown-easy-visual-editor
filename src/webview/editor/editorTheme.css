@@ -25,6 +25,8 @@ body[data-editor-theme="light"] {
     --mve-theme-pdf-heading: #0969da;
     --mve-theme-shadow: rgba(31, 35, 40, 0.16);
     --mve-theme-code: #f6f8fa;
+    /* インラインコードの背景。コードブロックと同じ --mve-theme-code では本文背景との差がほとんどなく埋もれるため分ける。 */
+    --mve-theme-inline-code-bg: #dde3ea;
     --mve-syntax-link: #0050b3;
     --mve-syntax-tag-name: #6f42c1;
     --mve-syntax-attribute-name: #0550ae;
@@ -142,6 +144,8 @@ body[data-editor-theme="dark"] {
     --mve-theme-pdf-heading: #0550ae;
     --mve-theme-shadow: rgba(0, 0, 0, 0.45);
     --mve-theme-code: #161b22;
+    /* インラインコードの背景。ライトテーマと同じ理由で、本文背景と見分けられる色にする。 */
+    --mve-theme-inline-code-bg: #262c36;
     --mve-syntax-link: #4ec9b0;
     --mve-syntax-tag-name: #569cd6;
     --mve-syntax-attribute-name: #9cdcfe;
@@ -689,4 +693,15 @@ body[data-editor-theme] .app select:not(.mve-text-color-select) {
     color: var(--mve-theme-text) !important;
     background: var(--mve-theme-surface) !important;
     border-color: var(--mve-theme-border) !important;
+}
+
+/*
+ * @style body[data-editor-theme] .rendered-markdown code:not(pre code):not(.pdf-preview-live-content code)
+ * プレビューのインラインコードを本文から見分けられる背景にし、左右の余白を styles.css の 4px から 2px に減らす。
+ * 上のコード共通の背景(!important)より詳細度を高くして上書きする。
+ * PDFプレビューはPDF出力と同じ見た目を保つため除外し、背景は editorThemePolish.css で指定する。
+ */
+body[data-editor-theme] .rendered-markdown code:not(pre code):not(.pdf-preview-live-content code) {
+    padding: 1px 2px;
+    background: var(--mve-theme-inline-code-bg) !important;
 }

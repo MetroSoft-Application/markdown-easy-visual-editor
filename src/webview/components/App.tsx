@@ -418,6 +418,26 @@ export function App(): React.JSX.Element {
   const [splitRatio, setSplitRatio] = useState(() =>
     clampSplitRatio(restored?.splitRatio ?? 0.5),
   );
+  // styles.css の @media (max-width: 850px) で上下に並ぶとき、境界線の操作も上下方向にする。
+  const [splitStacked, setSplitStacked] = useState(
+    () => window.matchMedia?.("(max-width: 850px)").matches ?? false,
+  );
+  useEffect(
+    /**
+     * 画面幅の変化で並びが切り替わったときに splitStacked を更新する。
+     * @returns アンマウント時に購読を解除する関数。
+     */
+    () => {
+      const query = window.matchMedia?.("(max-width: 850px)");
+      if (!query) return undefined;
+      /** 現在の判定結果を状態へ反映する。 */
+      const update = () => setSplitStacked(query.matches);
+      query.addEventListener("change", update);
+      /** アンマウント時に画面幅の変化の購読を解除する。 */
+      return () => query.removeEventListener("change", update);
+    },
+    [],
+  );
   const [zoom, setZoom] = useState(() => clampZoom(restored?.zoom ?? 1));
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -5057,7 +5077,8 @@ export function App(): React.JSX.Element {
   }
 
   /**
-   * Webviewルートの表示または操作を開始する。
+   * 分割境界のドラッグを開始し、開始時の並び(左右/上下)に応じた軸で分割比を更新する。
+   * 終了時に表示位置を戻して保存する。
    * @param event - 分割境界のpointer resizeを開始するpointer event。
    */
   function beginSplitResize(event: React.PointerEvent<HTMLDivElement>): void {
@@ -5067,19 +5088,27 @@ export function App(): React.JSX.Element {
     const container = event.currentTarget.parentElement;
     if (!container) return;
 
+    // ドラッグ開始時の並びで向きを決め、途中で軸を切り替えない。
+    const stacked = splitStacked;
     const move = /**
-     * Webviewルートの要素を規則に従って並べ替える。
-     * @param moveEvent - Webviewルートへ届いたユーザー操作またはDOMイベント。
+     * ポインター位置からソース側の割合を求め、分割比へ反映する。上下に並ぶときは縦方向で計算する。
+     * @param moveEvent - ドラッグ中のポインター移動イベント。
      */ (moveEvent: PointerEvent) => {
       const bounds = container.getBoundingClientRect();
-      if (bounds.width) {
+      const length = stacked ? bounds.height : bounds.width;
+      if (length) {
         pendingViewportRestoreRef.current = true;
         setSplitRatio(
-          clampSplitRatio((moveEvent.clientX - bounds.left) / bounds.width),
+          clampSplitRatio(
+            (stacked
+              ? moveEvent.clientY - bounds.top
+              : moveEvent.clientX - bounds.left) / length,
+          ),
         );
       }
     };
 
+    /** ドラッグを終え、移動の購読とカーソルの指定を外して、表示位置の復元と状態の保存を行う。 */
     const end = () => {
       window.removeEventListener("pointermove", move);
       document.body.classList.remove("mve-resizing-split");
@@ -5679,7 +5708,13 @@ export function App(): React.JSX.Element {
           {mode === "split" && (
             <div
               className={`split-editor ${splitView === "both" ? "" : "single-pane"}`}
-              style={{ gridTemplateColumns: splitColumns }}
+              style={
+                // 上下に並ぶときは styles.css が列を 1fr に固定するため、分割比を行へ指定する。
+                // styles.css の最小高さ 280px は保たない(低い画面で両ペインが最小高さに張り付き、ドラッグが効かなくなるため)。
+                splitStacked && splitView === "both"
+                  ? { gridTemplateRows: splitColumns }
+                  : { gridTemplateColumns: splitColumns }
+              }
             >
               <div
                 className={`split-source-pane ${splitView === "preview" ? "pane-hidden" : ""}`}
@@ -5710,7 +5745,7 @@ export function App(): React.JSX.Element {
               <div
                 className={`split-divider ${splitView === "both" ? "" : "pane-hidden"}`}
                 role="separator"
-                aria-orientation="vertical"
+                aria-orientation={splitStacked ? "horizontal" : "vertical"}
                 aria-label={messages.app.splitBoundary}
                 aria-valuemin={20}
                 aria-valuemax={80}
@@ -5719,22 +5754,23 @@ export function App(): React.JSX.Element {
                 onPointerDown={beginSplitResize}
                 onKeyDown={
                   /**
-                   * keydown操作を表示または編集状態へ反映する。
+                   * 矢印キーで分割比を2%ずつ変える。上下に並ぶときは上下キー、左右に並ぶときは左右キーを使う。
                    * @param event - 分割pane比率を矢印キーで変更するkeydown event。
                    */
                   (event) => {
-                    if (
-                      event.key === "ArrowLeft" ||
-                      event.key === "ArrowRight"
-                    ) {
+                    const [shrinkKey, growKey] = splitStacked
+                      ? ["ArrowUp", "ArrowDown"]
+                      : ["ArrowLeft", "ArrowRight"];
+                    if (event.key === shrinkKey || event.key === growKey) {
+                      event.preventDefault();
                       prepareLayoutRestore();
                       setSplitRatio(
                         /**
-                         * @param value - キー操作前の左右ペイン分割比率。
+                         * @param value - キー操作前のソース側の分割比率。
                          */
                         (value) =>
                           clampSplitRatio(
-                            value + (event.key === "ArrowLeft" ? -0.02 : 0.02),
+                            value + (event.key === shrinkKey ? -0.02 : 0.02),
                           ),
                       );
                     }

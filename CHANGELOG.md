@@ -99,3 +99,7 @@
 - Added heading numbers to the preview, print preview, and PDF/HTML exports.
 - Code block, Mermaid (31 diagram types), and Emoji are split buttons.
 
+## 2.1.6
+
+- Dragging the divider resizes the panes vertically when the split view is stacked.
+

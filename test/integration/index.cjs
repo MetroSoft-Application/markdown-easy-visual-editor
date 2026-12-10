@@ -289,7 +289,7 @@ async function run() {
       .length >= 2, '同じ文書のCustom Editorを2パネルで開けませんでした。');
 
     const edit = new vscode.WorkspaceEdit();
-    edit.insert(uri, document.positionAt(document.getText().length), '\n保存確認');
+    edit.insert(uri, document.positionAt(document.getText().length), '\n保存確認 `inline`');
     assert.equal(await vscode.workspace.applyEdit(edit), true, '文書編集を適用できませんでした。');
     assert.match(document.getText(), /保存確認/, '外部編集がカスタムエディタ文書へ反映されませんでした。');
     assert.equal(await document.save(), true, 'Markdown文書を保存できませんでした。');
@@ -304,6 +304,9 @@ async function run() {
     assert.match(exportedHtml, /bootstrapUnsafe/, 'script終端を含む初期Markdownが欠落しました。');
     assert.match(exportedHtml, /@font-face/, 'HTML出力から埋め込みフォントが欠落しました。');
     assert.match(exportedHtml, /data:font\//, 'HTML出力のフォントが自己完結していません。');
+    // 白い用紙でインラインコードを見分けられるよう、組み込みの薄い背景を上書きする規則が出力へ渡ること。
+    assert.ok(exportedHtml.includes('.mve-html :not(pre) > code:not(.marpit *){background:#dde3ea}'),
+      'HTML出力にインラインコードの背景の規則がありません。');
 
     const pdfPath = markdownPath.replace(/\.md$/i, '.pdf');
     await vscode.commands.executeCommand('markdownEasyVisualEditor.exportPdf', uri);
@@ -322,6 +325,9 @@ async function run() {
     const documentXml = readZipEntry(docx, 'word/document.xml');
     assert.ok(documentXml, 'DOCX出力にword/document.xmlがありません。');
     assert.match(documentXml.toString('utf8'), /保存確認/, 'DOCX出力へ最新の本文が反映されませんでした。');
+    // インラインコードは白い用紙で見分けられるよう、PDF・HTMLと同じ色の網掛けになること。
+    assert.match(documentXml.toString('utf8'), /<w:shd [^>]*w:fill="DDE3EA"[^>]*\/>(?:(?!<\/w:r>)[\s\S])*<w:t[^>]*>inline<\/w:t>/,
+      'DOCX出力のインラインコードに網掛けがありません。');
 
     await new Promise(
     /**
