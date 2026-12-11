@@ -213,7 +213,7 @@ Link suggestions appear as you type a destination in the source editor. Press `C
 
 - File suggestions appear after `](` or `[id]: `. They also appear after HTML's `src="` or `href="`. Choose a file from the document's workspace folder. The path is relative to the current document. Spaces and parentheses are encoded.
 - Use `#` for heading suggestions.\
-  `[text](#` lists headings in the current file. `[text](guide.md#` lists headings in `guide.md`.\
+  <code>[text]&#40;#</code> lists headings in the current file. <code>[text]&#40;guide.md#</code> lists headings in `guide.md`.\
   Anchor IDs match the preview and **Copy link to section**.
 
 Suggestions are not shown inside code or in `.textile` documents.
