@@ -100,7 +100,16 @@ import {
   acceptMermaidRenderProgress,
   acceptMermaidRenderResult,
 } from "../markdown/mermaidRenderer";
-import { RenderedMarkdown, type InspectorTarget } from "./RenderedMarkdown";
+import {
+  RenderedMarkdown,
+  mermaidDrawioKey,
+  type InspectorTarget,
+  type MermaidDrawioRequest,
+} from "./RenderedMarkdown";
+import {
+  findMermaidFenceBlocks,
+  mermaidFenceReplacement,
+} from "../../shared/markdownFence";
 import { MarpPreview } from "../marp/MarpPreview";
 import type { MarpPreviewHandle } from "../marp/MarpPreview";
 import type { MarpSlideSourceRange } from "../marp/marpRenderer";
@@ -814,6 +823,17 @@ export function App(): React.JSX.Element {
   const selectionStateRef = useRef<TextSelection>({ from: 0, to: 0 });
   const imageRequestsRef = useRef(new Set<string>());
   const drawioRequestsRef = useRef(new Set<string>());
+  /**
+   * 応答待ちの「Mermaidをdraw.ioへ変換」要求。requestIdごとに、置き換える図の識別情報（ソース・出現順・同じソースの図の数）を控える。
+   * 応答時に本文を走査し直し、変換中に本文が変わってブロックを特定できない場合は置き換えない。
+   */
+  const mermaidDrawioRequestsRef = useRef(
+    new Map<string, MermaidDrawioRequest>(),
+  );
+  /** 変換中の図のキー（mermaidDrawioKey）。プレビューのボタンを無効にし、同じ図の二重要求を防ぐ。 */
+  const [mermaidDrawioBusyKeys, setMermaidDrawioBusyKeys] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const pdfRequestsRef = useRef(new Set<string>());
   const pdfExportInProgressRef = useRef(false);
   const htmlRequestsRef = useRef(new Set<string>());
@@ -2075,6 +2095,11 @@ export function App(): React.JSX.Element {
         getActiveEditor()?.insert(drawioImageMarkdown(message.path), true);
         setToast(messages.app.toast.imagesSaved(1));
         return;
+      case "mermaidDrawioConverted": {
+        const request = finishMermaidDrawioRequest(message.requestId);
+        if (request) replaceMermaidWithDrawio(request, message.path);
+        return;
+      }
       case "localResourceChanged":
         // draw.ioで保存した図などをキャッシュではなく最新のファイルから表示し直す。
         markLocalResourceChanged(message.resource);
@@ -2200,6 +2225,11 @@ export function App(): React.JSX.Element {
               "[Markdown Easy Visual Editor] PDF preview failed.",
               message.message,
             );
+            return;
+          }
+          if (finishMermaidDrawioRequest(message.requestId)) {
+            // 変換・保存に失敗した場合はファイルも本文の変更もない。理由だけを通知する。
+            setToast(messages.app.toast.mermaidDrawioFailed(message.message));
             return;
           }
           const drawioFailed = message.requestId
@@ -3474,6 +3504,121 @@ export function App(): React.JSX.Element {
       requestId,
       imageDirectory: settings.imageDirectory,
     });
+  }
+
+  /**
+   * プレビューの「draw.ioに変換」ボタンから、Mermaid図の変換をHostへ要求する。
+   * 本文の同じソースのMermaidフェンス数がプレビューの図の数と一致しない場合（引用・リスト内のフェンス、
+   * 描画が本文に追いついていない場合など）は、別のブロックを置き換えないよう要求を送らずに通知する。
+   * 同じ図の変換中は二重に要求しない。
+   * @param request - 図のソース、同じソースの図の中での出現順と総数。
+   */
+  function requestMermaidDrawio(request: MermaidDrawioRequest): void {
+    if (isTextileDocument) return;
+    const key = mermaidDrawioKey(request.source, request.occurrence);
+    if (mermaidDrawioBusyKeys.has(key)) return;
+    const blocks = findMermaidFenceBlocks(localTextRef.current).filter(
+      /**
+       * 押された図と同じソースのフェンスだけを残す。
+       * @param block - 本文のMermaidフェンス。
+       * @returns 同じソースならtrue。
+       */
+      (block) => block.source === request.source,
+    );
+    if (blocks.length !== request.count || !blocks[request.occurrence]) {
+      setToast(messages.app.toast.mermaidDrawioSourceNotFound);
+      return;
+    }
+    const requestId = createClientId();
+    mermaidDrawioRequestsRef.current.set(requestId, request);
+    setMermaidDrawioBusyKeys(
+      /**
+       * 変換中の図のキーを追加する。
+       * @param current - 現在の変換中の図。
+       * @returns 追加後の集合。
+       */
+      (current) => new Set(current).add(key),
+    );
+    vscode.postMessage({
+      type: "convertMermaidToDrawio",
+      requestId,
+      source: request.source,
+      imageDirectory: settings.imageDirectory,
+    });
+  }
+
+  /**
+   * 「Mermaidをdraw.ioへ変換」要求の応答待ちを終え、該当する図のボタンを再び押せるようにする。
+   * @param requestId - 応答の requestId。
+   * @returns 自分が送った要求なら、その要求の識別情報。そうでなければ undefined。
+   */
+  function finishMermaidDrawioRequest(
+    requestId: string | undefined,
+  ): MermaidDrawioRequest | undefined {
+    if (!requestId) return undefined;
+    const request = mermaidDrawioRequestsRef.current.get(requestId);
+    if (!request) return undefined;
+    mermaidDrawioRequestsRef.current.delete(requestId);
+    const key = mermaidDrawioKey(request.source, request.occurrence);
+    setMermaidDrawioBusyKeys(
+      /**
+       * 変換中の図のキーを取り除く。
+       * @param current - 現在の変換中の図。
+       * @returns 取り除いた後の集合。
+       */
+      (current) => {
+        if (!current.has(key)) return current;
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      },
+    );
+    return request;
+  }
+
+  /**
+   * 変換した .drawio.svg への参照で、要求時に控えたMermaidブロックを置き換える。
+   * 応答時点の本文を走査し直し、同じソースのフェンス数が要求時と同じ場合だけ、同じ出現順のブロックを置き換える。
+   * 置き換えは1件の編集として本文へ反映するため、元に戻す操作でMermaidのブロックへ戻せる。
+   * 特定できない場合は本文を変えず、保存先を通知する（保存済みの図は残る）。
+   * @param request - 要求時に控えた図の識別情報。
+   * @param path - 保存した図の文書相対参照（エスケープ済み）。
+   */
+  function replaceMermaidWithDrawio(
+    request: MermaidDrawioRequest,
+    path: string,
+  ): void {
+    const text = localTextRef.current;
+    const blocks = findMermaidFenceBlocks(text).filter(
+      /**
+       * 要求時と同じソースのフェンスだけを残す。
+       * @param block - 本文のMermaidフェンス。
+       * @returns 同じソースならtrue。
+       */
+      (block) => block.source === request.source,
+    );
+    const block = blocks[request.occurrence];
+    if (blocks.length !== request.count || !block) {
+      setToast(messages.app.toast.mermaidDrawioNotReplaced(path));
+      return;
+    }
+    // 隣が段落の行なら空行を補い、画像がその段落へ取り込まれないようにする。
+    const replacement = mermaidFenceReplacement(
+      text,
+      block,
+      drawioImageMarkdown(path),
+    );
+    updateMarkdown(
+      text.slice(0, block.start) + replacement + text.slice(block.end),
+      [
+        {
+          rangeOffset: block.start,
+          rangeLength: block.end - block.start,
+          text: replacement,
+        },
+      ],
+    );
+    setToast(messages.app.toast.mermaidDrawioConverted);
   }
 
   /**
@@ -5304,6 +5449,17 @@ export function App(): React.JSX.Element {
     },
     [imageResizeEnabled, mode, splitView],
   );
+  /** 最新の requestMermaidDrawio。毎回の描画で作り直される関数を、安定したコールバックから呼ぶために保持する。 */
+  const requestMermaidDrawioRef = useRef(requestMermaidDrawio);
+  requestMermaidDrawioRef.current = requestMermaidDrawio;
+  const splitPreviewConvertMermaidToDrawio = useCallback(
+    /**
+     * プレビューの「draw.ioに変換」ボタンから最新の要求処理を呼ぶ。参照を固定し、プレビューの再描画を増やさない。
+     * @param request - 図のソース、出現順、同じソースの図の数。
+     */
+    (request: MermaidDrawioRequest) => requestMermaidDrawioRef.current(request),
+    [],
+  );
   const splitPreviewInspect = useCallback(
     /**
      * @param target - プレビューで選択されたMermaid図、数式、画像のInspector対象。
@@ -5851,6 +6007,12 @@ export function App(): React.JSX.Element {
                     onRendered={splitPreviewRendered}
                     onMermaidRendered={handleStartupMermaidRendered}
                     deferMermaid
+                    onConvertMermaidToDrawio={
+                      isTextileDocument
+                        ? undefined
+                        : splitPreviewConvertMermaidToDrawio
+                    }
+                    mermaidDrawioBusyKeys={mermaidDrawioBusyKeys}
                   />
                 )}
               </div>

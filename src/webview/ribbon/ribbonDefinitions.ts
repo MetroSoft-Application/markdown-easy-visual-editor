@@ -379,6 +379,18 @@ export const RIBBON_DEFINITIONS: RibbonDefinitions = {
                 },
             },
         },
+        mermaidDrawioButton: {
+            label: {
+                kind: "message",
+                path: "ribbon.labels.mermaidDrawioButton",
+            },
+            options: {
+                title: {
+                    kind: "message",
+                    path: "ribbon.labels.mermaidDrawioButtonControls",
+                },
+            },
+        },
         editorTheme: {
             label: { kind: "message", path: "ribbon.labels.editorTheme" },
             options: {

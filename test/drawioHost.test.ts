@@ -135,8 +135,27 @@ const drawioFileMock = vi.hoisted(() => ({
 }));
 vi.mock('../src/extension/drawioFile', () => drawioFileMock);
 
+/**
+ * Mermaidのdraw.io変換で使う共有ブラウザーと変換器の差し替え。実ブラウザーを起動せず、
+ * Host側の分岐（拡張機能の有無・同梱draw.ioの有無・変換の成否・保存）だけを検証する。
+ */
+const drawioMermaidMock = vi.hoisted(() => ({
+    acquirePdfBrowser: vi.fn(async (_language: string): Promise<unknown> => ({ browser: true })),
+    convertMermaidToDrawioSvg: vi.fn(async (_request: unknown): Promise<string> =>
+        '<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile&gt;&lt;/mxfile&gt;"></svg>'),
+}));
+vi.mock('../src/extension/pdf', () => ({
+    acquirePdfBrowser: drawioMermaidMock.acquirePdfBrowser,
+    closePdfBrowser: vi.fn(async () => undefined),
+    renderPdf: vi.fn(async () => Buffer.alloc(0)),
+}));
+vi.mock('../src/extension/drawioMermaid', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/extension/drawioMermaid')>()),
+    convertMermaidToDrawioSvg: drawioMermaidMock.convertMermaidToDrawioSvg,
+}));
+
 import { MarkdownEasyVisualEditorProvider } from '../src/extension/extension';
-import { DRAWIO_EXTENSION_ID, DRAWIO_SVG_EDITOR_VIEW_TYPE } from '../src/extension/drawioEditor';
+import { DRAWIO_EXTENSION_ID, DRAWIO_SVG_EDITOR_VIEW_TYPE, readDrawioEditorOptions } from '../src/extension/drawioEditor';
 import { getMessages } from '../src/shared/messages';
 import { createDrawioPlaceholderSvg } from '../src/shared/drawioSvg';
 
@@ -303,6 +322,218 @@ describe('draw.io SVG creation in the extension host', () => {
             requestId: 'drawio-request',
             path: 'images/diagram-20261104-090507-2.drawio.svg',
         });
+    });
+});
+
+describe('Mermaid to draw.io conversion in the extension host', () => {
+    /** ファイル名の秒単位タイムスタンプを固定するための日時（ローカル時刻 2026-12-11 10:20:30）。 */
+    const FIXED_NOW = new Date(2026, 11, 11, 10, 20, 30);
+    /** 変換するMermaidのソース。 */
+    const SOURCE = 'flowchart TD\n  A --> B';
+
+    beforeEach(
+        /** Dateだけを固定し、Promiseやタイマーの動作は実時間のまま保つ。 */
+        () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(FIXED_NOW);
+        });
+
+    afterEach(
+        /** 他のテストへ固定日時と差し替えた変換結果を持ち越さない。 */
+        () => {
+            vi.useRealTimers();
+            drawioMermaidMock.convertMermaidToDrawioSvg.mockImplementation(async () =>
+                '<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile&gt;&lt;/mxfile&gt;"></svg>');
+        });
+
+    /**
+     * ProviderとWebviewパネルを用意し、Mermaidのdraw.io変換要求を送る。
+     * @param document - 要求元のMarkdown文書。
+     * @returns 応答を受け取ったパネルのpostMessageモック。
+     */
+    async function requestConversion(document: any): Promise<ReturnType<typeof vi.fn>> {
+        const provider = new MarkdownEasyVisualEditorProvider(createContext());
+        const panel = { webview: { postMessage: vi.fn() } };
+        await (provider as any).handleMessage(document, panel, {
+            type: 'convertMermaidToDrawio',
+            requestId: 'mermaid-drawio',
+            source: SOURCE,
+            imageDirectory: 'images',
+        });
+        return panel.webview.postMessage;
+    }
+
+    /** Draw.io Integrationがある場合だけ同梱draw.ioで変換し、リボンの図と同じ規則で保存して相対パスを返す。 */
+    it('converts with the bundled draw.io and saves the result like the ribbon diagram', async () => {
+        vscodeMock.getExtension.mockImplementation(() => ({ extensionPath: '/ext/drawio' }));
+        vscodeMock.stat.mockResolvedValueOnce({ type: 1 });
+        const postMessage = await requestConversion(createDocument('file', '/workspace/docs/guide.md'));
+
+        expect(drawioMermaidMock.convertMermaidToDrawioSvg).toHaveBeenCalledOnce();
+        const request = drawioMermaidMock.convertMermaidToDrawioSvg.mock.calls[0][0] as any;
+        expect(request.webappRoot).toBe(path.join('/ext/drawio', 'drawio', 'src', 'main', 'webapp'));
+        expect(request.source).toBe(SOURCE);
+        expect(request.options).toEqual({
+            ui: 'kennedy',
+            simpleLabels: false,
+            config: {
+                compressXml: false, defaultLibraries: 'general', colorNames: {}, customColorSchemes: [], customFonts: [],
+                defaultEdgeStyle: {}, defaultVertexStyle: {}, presetColors: [], simpleLabels: false, styles: [], zoomFactor: 1.2
+            },
+            svgTheme: 'light',
+            language: 'en'
+        });
+        expect(drawioFileMock.writeDrawioSvgExclusive).toHaveBeenCalledWith(
+            '/workspace/docs/images/diagram-20261211-102030.drawio.svg',
+            '<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile&gt;&lt;/mxfile&gt;"></svg>',
+        );
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'mermaidDrawioConverted',
+            requestId: 'mermaid-drawio',
+            path: 'images/diagram-20261211-102030.drawio.svg',
+        });
+    });
+
+    /**
+     * 変換中にパネルが破棄されると、変換に取消の信号が渡されて中止され、参照されないファイルを残さない。
+     * 変換の完了と破棄が重なった場合（変換関数が結果を返した後に中止されていた場合）も保存しない。
+     */
+    it('does not save the diagram when the panel is disposed during the conversion', async () => {
+        vscodeMock.getExtension.mockImplementation(() => ({ extensionPath: '/ext/drawio' }));
+        vscodeMock.stat.mockResolvedValueOnce({ type: 1 });
+        const provider = new MarkdownEasyVisualEditorProvider(createContext());
+        const panel = { webview: { postMessage: vi.fn() } };
+        drawioMermaidMock.convertMermaidToDrawioSvg.mockImplementationOnce(async (request: any) => {
+            expect(request.signal).toBeInstanceOf(AbortSignal);
+            // パネルの破棄（onDidDispose）と同じく、このパネルのコントローラーを中止する。
+            (provider as any).mermaidDrawioAbortControllers.get(panel).abort();
+            return '<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile&gt;&lt;/mxfile&gt;"></svg>';
+        });
+
+        await (provider as any).handleMessage(createDocument('file', '/workspace/docs/guide.md'), panel, {
+            type: 'convertMermaidToDrawio',
+            requestId: 'mermaid-drawio',
+            source: SOURCE,
+            imageDirectory: 'images',
+        });
+
+        expect(drawioFileMock.writeDrawioSvgExclusive).not.toHaveBeenCalled();
+        expect(panel.webview.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mermaidDrawioConverted' }));
+    });
+
+    /** 拡張機能がない場合は変換も保存もせず、導入案内を出して処理中の表示を解除させる。 */
+    it('shows the install prompt and fails without converting when Draw.io Integration is missing', async () => {
+        const postMessage = await requestConversion(createDocument('file', '/workspace/docs/guide.md'));
+
+        expect(vscodeMock.showInformationMessage).toHaveBeenCalledWith(
+            messages.host.drawioExtensionMissing,
+            messages.host.drawioShowExtension,
+        );
+        expect(vscodeMock.showErrorMessage).not.toHaveBeenCalled();
+        expect(drawioMermaidMock.convertMermaidToDrawioSvg).not.toHaveBeenCalled();
+        expect(drawioFileMock.writeDrawioSvgExclusive).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'operationFailed',
+            requestId: 'mermaid-drawio',
+            message: messages.host.drawioExtensionMissing,
+        });
+    });
+
+    /** 拡張機能に同梱のdraw.io本体が無い場合は、原因の分かるエラーで止める。 */
+    it('reports a missing bundled draw.io without converting', async () => {
+        vscodeMock.getExtension.mockImplementation(() => ({ extensionPath: '/ext/drawio' }));
+        const postMessage = await requestConversion(createDocument('file', '/workspace/docs/guide.md'));
+
+        expect(drawioMermaidMock.convertMermaidToDrawioSvg).not.toHaveBeenCalled();
+        expect(drawioFileMock.writeDrawioSvgExclusive).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'operationFailed',
+            requestId: 'mermaid-drawio',
+            message: messages.host.drawioConverterUnavailable,
+        });
+    });
+
+    /** draw.ioが変換できない構文などで失敗した場合は、ファイルを作らずに理由を返す。 */
+    it('does not create a file when draw.io cannot convert the diagram', async () => {
+        vscodeMock.getExtension.mockImplementation(() => ({ extensionPath: '/ext/drawio' }));
+        vscodeMock.stat.mockResolvedValueOnce({ type: 1 });
+        drawioMermaidMock.convertMermaidToDrawioSvg.mockRejectedValueOnce(new Error('Unsupported diagram type'));
+        const postMessage = await requestConversion(createDocument('file', '/workspace/docs/guide.md'));
+
+        expect(drawioFileMock.writeDrawioSvgExclusive).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'operationFailed',
+            requestId: 'mermaid-drawio',
+            message: 'Unsupported diagram type',
+        });
+    });
+
+    /** 未保存文書では相対パスの基準がないため、変換を始めずに失敗を返す。 */
+    it('rejects untitled documents before starting the conversion', async () => {
+        vscodeMock.getExtension.mockImplementation(() => ({ extensionPath: '/ext/drawio' }));
+        const postMessage = await requestConversion(createDocument('untitled', 'Untitled-1'));
+
+        expect(drawioMermaidMock.acquirePdfBrowser).not.toHaveBeenCalled();
+        expect(drawioMermaidMock.convertMermaidToDrawioSvg).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledWith({
+            type: 'operationFailed',
+            requestId: 'mermaid-drawio',
+            message: messages.host.imageDocumentMustBeSaved,
+        });
+    });
+});
+
+describe('draw.io settings for the Mermaid conversion', () => {
+    afterEach(
+        /** 他のテストへ差し替えた設定値を持ち越さない。 */
+        () => {
+            vscodeMock.configuration.get.mockImplementation((_key: string, fallback: unknown) => fallback);
+            vscodeMock.configuration.inspect.mockImplementation(() => undefined);
+        });
+
+    /**
+     * Draw.io Integrationと同じ configure を作る。未定義の設定は同拡張機能の既定値（空の既定スタイルなど）で補う。
+     * 図は非圧縮で保存され、自由形式の config は
+     * 予約された項目（compressXml など）と個別に設定された項目を上書きできない。危険なキーも無視する。
+     */
+    it('builds the same configure settings as Draw.io Integration', () => {
+        const values: Record<string, unknown> = {
+            theme: 'sketch',
+            svgAppearance: 'dark',
+            simpleLabels: true,
+            styles: [],
+            defaultEdgeStyle: { rounded: 1 },
+            showTooltipIcons: false,
+            showLinkIcons: true,
+            zoomFactor: 1.2,
+            config: JSON.parse('{"compressXml":true,"libraries":["x"],"defaultEdgeStyle":{"rounded":0},"defaultFonts":["Arial"],"__proto__":{"polluted":1}}'),
+        };
+        vscodeMock.configuration.get.mockImplementation((key: string) => values[key]);
+        vscodeMock.configuration.inspect.mockImplementation(
+            /** defaultEdgeStyle だけを利用者が明示した設定として返す。 */
+            ((key: string) => (key === 'defaultEdgeStyle' ? { globalValue: { rounded: 1 } } : undefined)) as any);
+
+        const options = readDrawioEditorOptions(vscodeMock.createUri('file', '/workspace/a.md'));
+
+        expect(options.ui).toBe('sketch');
+        expect(options.svgTheme).toBe('dark');
+        expect(options.simpleLabels).toBe(true);
+        expect(options.config).toEqual({
+            compressXml: false,
+            defaultLibraries: 'general',
+            colorNames: {},
+            customColorSchemes: [],
+            customFonts: [],
+            defaultVertexStyle: {},
+            presetColors: [],
+            simpleLabels: true,
+            styles: [],
+            defaultEdgeStyle: { rounded: 1 },
+            showLinkIcons: true,
+            zoomFactor: 1.2,
+            defaultFonts: ['Arial'],
+        });
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     });
 });
 
@@ -709,5 +940,45 @@ describe('refreshing previews after a draw.io diagram is saved', () => {
         expect(panels[0].webview.postMessage).not.toHaveBeenCalled();
         vscodeMock.watcherListeners.create[0](createdUri);
         expect(panels[0].webview.postMessage).toHaveBeenCalledOnce();
+    });
+});
+
+/**
+ * リボン「表示 > プレビュー」の「draw.io変換ボタン」の表示設定を、Hostがグローバル設定として保存し、
+ * 各Webviewへの設定に含めることを確認する。保存漏れや既定値の誤りは、再起動後にボタンの表示が戻る回帰になる。
+ */
+describe('Mermaid draw.io button visibility setting', () => {
+    /** 各テストの前に、設定の読み出しと保存の記録を初期化する。 */
+    beforeEach(() => {
+        vscodeMock.configuration.get.mockImplementation((_key: string, fallback: unknown) => fallback);
+        vscodeMock.configuration.inspect.mockImplementation(() => undefined);
+        vscodeMock.configuration.update.mockClear();
+    });
+
+    /** 未設定（既定値）ではボタンを表示する。 */
+    it('shows the button by default', () => {
+        const provider = new MarkdownEasyVisualEditorProvider(createContext()) as any;
+        expect(provider.getSettings().previewMermaidDrawioButtonVisible).toBe(true);
+    });
+
+    /** 保存済みの値を読み、型の合わない値は既定の表示に戻す。 */
+    it('reads the saved value and treats invalid values as visible', () => {
+        const provider = new MarkdownEasyVisualEditorProvider(createContext()) as any;
+        for (const [saved, expected] of [[false, false], [true, true], ['no', true], [0, true]] as const) {
+            // 共通の模擬は常にundefinedを返す型のため、このテストでは値を返せる型として扱う。
+            (vscodeMock.configuration.inspect as ReturnType<typeof vi.fn>).mockImplementation((key: string) =>
+                key === 'preview.mermaidDrawioButtonVisible' ? { globalValue: saved } : undefined);
+            expect(provider.getSettings().previewMermaidDrawioButtonVisible).toBe(expected);
+        }
+    });
+
+    /** リボンからの切り替えをグローバル設定へ保存する（文書・窓・再起動をまたいで共有される）。 */
+    it('saves the toggle from the ribbon as a global setting', async () => {
+        const provider = new MarkdownEasyVisualEditorProvider(createContext()) as any;
+        await provider.handleMessage(createDocument('file', '/workspace/docs/guide.md'), { webview: { postMessage: vi.fn() } }, {
+            type: 'setPreviewMermaidDrawioButtonVisible', visible: false,
+        });
+        expect(vscodeMock.configuration.update).toHaveBeenCalledWith(
+            'preview.mermaidDrawioButtonVisible', false, expect.anything());
     });
 });

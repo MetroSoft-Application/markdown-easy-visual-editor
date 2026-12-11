@@ -103,3 +103,6 @@
 
 - Dragging the divider resizes the panes vertically when the split view is stacked.
 
+## 2.1.7
+
+- Added Convert to draw.io to Mermaid previews to replace them with a .drawio.svg.

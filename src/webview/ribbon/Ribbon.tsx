@@ -14,6 +14,10 @@ import {
   getPreviewImageResizeControlsVisible,
   subscribePreviewImageResizeControlsVisible,
 } from "../preview/previewImageResizeControls";
+import {
+  getPreviewMermaidDrawioButtonVisible,
+  subscribePreviewMermaidDrawioButtonVisible,
+} from "../preview/previewMermaidDrawioButton";
 import { RIBBON_LAYOUT } from "./ribbonLayout";
 import type {
   RibbonHeaderItemId,
@@ -291,6 +295,9 @@ export function Ribbon({
   const [imageResizeControlsVisible, setImageResizeControlsVisible] = useState(
     getPreviewImageResizeControlsVisible,
   );
+  const [mermaidDrawioButtonVisible, setMermaidDrawioButtonVisible] = useState(
+    getPreviewMermaidDrawioButtonVisible,
+  );
   const activeTab =
     RIBBON_LAYOUT.tabs.find(
       /**
@@ -313,6 +320,7 @@ export function Ribbon({
     scrollSyncEnabled,
     splitView,
     imageResizeControlsVisible,
+    mermaidDrawioButtonVisible,
     htmlOptions,
     pdfSaveWithoutDialog,
     outputPresets,
@@ -358,6 +366,16 @@ export function Ribbon({
      */
     () =>
       subscribePreviewImageResizeControlsVisible(setImageResizeControlsVisible),
+    [],
+  );
+
+  useEffect(
+    /**
+     * 「draw.ioに変換」ボタンの表示設定（リボン操作・Hostの設定変更）を押下状態へ反映する購読を登録する。
+     * @returns アンマウント時に購読を解除する関数。
+     */
+    () =>
+      subscribePreviewMermaidDrawioButtonVisible(setMermaidDrawioButtonVisible),
     [],
   );
 

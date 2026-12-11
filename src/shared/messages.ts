@@ -457,6 +457,16 @@ export interface Messages {
              */
             imageResizeControls: string;
 
+            /**
+             * 「表示 > プレビュー」の、Mermaid図の「draw.ioに変換」ボタンの表示切り替えのラベル。
+             */
+            mermaidDrawioButton: string;
+
+            /**
+             * 上記の切り替えのツールチップ（何を表示・非表示にするかの説明）。
+             */
+            mermaidDrawioButtonControls: string;
+
             /** 見出し番号の選択欄のラベル。 */
             headingNumbering: string;
 
@@ -1864,6 +1874,20 @@ export interface Messages {
 
              */
             operationFailed: (detail: string) => string;
+            /** プレビューのMermaid図をdraw.ioの図へ変換し、本文の画像リンクに置き換えた通知。 */
+            mermaidDrawioConverted: string;
+            /**
+             * Mermaid図をdraw.ioへ変換できなかった通知。
+             * @param detail - 失敗の理由（draw.ioの構文エラー、拡張機能の欠落、保存の失敗など）。
+             */
+            mermaidDrawioFailed: (detail: string) => string;
+            /** 押されたボタンに対応するMermaidブロックを本文で一意に特定できず、変換要求を送らなかった通知。 */
+            mermaidDrawioSourceNotFound: string;
+            /**
+             * 変換した図は保存したが、変換中に本文のMermaidブロックが変わったため置き換えなかった通知。
+             * @param path - 保存した図の文書相対パス。
+             */
+            mermaidDrawioNotReplaced: (path: string) => string;
             /**
              * 引数を補間し、利用者へ状態や結果を伝えるローカライズ済み文言を組み立てる。
              * @param path - 読み書きするファイルまたはリソースの場所。
@@ -2048,6 +2072,15 @@ export interface Messages {
          * @param description - Mermaid図を説明するアクセシブル名の補足。
          */
         mermaidDiagramLabel: (description: string) => string;
+
+        /** プレビューのMermaid図に表示する「draw.ioに変換」ボタンのラベル。 */
+        mermaidToDrawio: string;
+
+        /** 「draw.ioに変換」ボタンのツールチップ。変換後に本文が図へのリンクへ置き換わることを伝える。 */
+        mermaidToDrawioTitle: string;
+
+        /** 変換中のボタンに表示するラベル。 */
+        mermaidToDrawioBusy: string;
 
         /** 操作完了や失敗を知らせる通知文言をまとめる。 */
         alerts: {
@@ -2246,6 +2279,9 @@ export interface Messages {
 
         /** 導入案内から拡張機能ビューでdraw.io拡張機能を検索するボタンのラベル。 */
         drawioShowExtension: string;
+
+        /** draw.io拡張機能はあるが、同梱のdraw.io本体（Webアプリ）が見つからずMermaidを変換できない場合のエラー。 */
+        drawioConverterUnavailable: string;
 
         /**
          * ファイル移動後に、リンクを書き換える文書数を示して更新するか確認する文言。
@@ -2708,6 +2744,17 @@ function createMessages(language: SupportedLanguage): Messages {
                  * 引数を補間し、利用者へ状態や結果を伝えるローカライズ済み文言を組み立てる。
                  */ (detail: string) => text('app.toast.operationFailed', { detail }),
 
+                mermaidDrawioConverted: raw.app.toast.mermaidDrawioConverted,
+                mermaidDrawioFailed: /**
+                 * draw.io変換の失敗理由を通知文言へ補間する。
+                 * @param detail - 失敗の理由。
+                 */ (detail: string) => text('app.toast.mermaidDrawioFailed', { detail }),
+                mermaidDrawioSourceNotFound: raw.app.toast.mermaidDrawioSourceNotFound,
+                mermaidDrawioNotReplaced: /**
+                 * 保存した図のパスを通知文言へ補間する。
+                 * @param path - 保存した図の文書相対パス。
+                 */ (path: string) => text('app.toast.mermaidDrawioNotReplaced', { path }),
+
 
                 pdfExported: /**
                  * 引数を補間し、利用者へ状態や結果を伝えるローカライズ済み文言を組み立てる。
@@ -2905,6 +2952,7 @@ function createMessages(language: SupportedLanguage): Messages {
             drawioFileExists: raw.host.drawioFileExists,
             drawioExtensionMissing: raw.host.drawioExtensionMissing,
             drawioShowExtension: raw.host.drawioShowExtension,
+            drawioConverterUnavailable: raw.host.drawioConverterUnavailable,
 
 
             linkUpdatePrompt: /**

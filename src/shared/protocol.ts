@@ -555,6 +555,11 @@ export interface WebviewSettings extends FontFamilySettings {
      */
     previewImageResizeControlsVisible?: boolean;
     /**
+     * プレビューのMermaid図に「draw.ioに変換」ボタンを表示するか（`preview.mermaidDrawioButtonVisible`）。
+     * 旧Hostでは未指定のため、受信側はfalse以外を表示として扱う。
+     */
+    previewMermaidDrawioButtonVisible?: boolean;
+    /**
      * 見出しの自動番号付け（`preview.headingNumbering`）。プレビュー・印刷プレビュー・PDF・HTML出力に同じ番号を付ける。
      * 旧Hostでは未指定のため、受信側でnormalizeHeadingNumberingModeにより`off`へ補う。
      */
@@ -912,6 +917,18 @@ export type HostToWebviewMessage =
         /** draw.io SVGを作成したあと、相対画像パスをWebviewへ返す。 */
         type: 'drawioSvgCreated';
         requestId: string;
+        path: string
+    }
+    | {
+        /**
+         * convertMermaidToDrawio の成功応答。Mermaidをdraw.ioで変換した .drawio.svg を画像保存先へ新規保存した。
+         * Webviewは要求時に控えたMermaidブロックを、この参照のリンク付き画像に置き換える。
+         * 失敗時はこの応答の代わりに同じ requestId の operationFailed を返す。
+         */
+        type: 'mermaidDrawioConverted';
+        /** 要求の requestId。 */
+        requestId: string;
+        /** 文書からの相対参照。Markdownを壊す文字だけを%エスケープ済み（encodeDrawioRelativePath）。 */
         path: string
     }
     | {
@@ -1314,6 +1331,20 @@ export type WebviewToHostMessage =
     }
     | {
         /**
+         * プレビューのMermaid図をdraw.ioで編集できる .drawio.svg へ変換し、画像保存先へ保存するよう要求する。
+         * HostはDraw.io Integration拡張機能に同梱のdraw.ioで変換し、成功時は mermaidDrawioConverted、
+         * 失敗時（拡張機能なし・変換不能・保存失敗）は operationFailed を返す。文書の書き換えはWebviewが行う。
+         */
+        type: 'convertMermaidToDrawio';
+        /** 応答と照合するID。 */
+        requestId: string;
+        /** コードフェンスの中身のMermaidソース。 */
+        source: string;
+        /** 画像保存先の設定（createDrawioSvg と同じ規則で展開する）。 */
+        imageDirectory: string
+    }
+    | {
+        /**
          * 本文中のローカル参照検査をホストへ要求するメッセージです。
          */
         type: 'checkLocalResources';
@@ -1423,6 +1454,16 @@ export type WebviewToHostMessage =
         type: 'setPreviewImageResizeControlsVisible';
         /**
          * 共有プロトコルのvisibleを有効または表示する設定。
+         */
+        visible: boolean
+    }
+    | {
+        /**
+         * プレビューのMermaid図の「draw.ioに変換」ボタンの表示を切り替え、グローバル設定へ保存するメッセージ。
+         */
+        type: 'setPreviewMermaidDrawioButtonVisible';
+        /**
+         * ボタンを表示する場合はtrue。
          */
         visible: boolean
     }

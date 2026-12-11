@@ -186,6 +186,202 @@ async function runDrawioClickSmoke(page) {
 }
 
 /**
+ * プレビューのMermaid図の「draw.ioに変換」ボタンを検証する。
+ * 図にポインターを重ねるとボタンが表示され、押すとHostへ変換要求（ソースと画像保存先）が送られ、応答待ちの間は無効になる。
+ * 失敗の応答では本文を変えずにボタンを戻し、成功の応答ではコードブロックだけを図へのリンク付き画像へ1件の編集で置き換える。
+ * Mermaidの描画はHostの役割のため、このスモークでは描画要求に小さなSVGを返す。
+ * @param page - 分割表示のWebviewを開いているPlaywrightページ。
+ */
+async function runMermaidDrawioSmoke(page) {
+  const diagram = 'flowchart TD\n  A --> B';
+  const source = ['# Mermaid to draw.io smoke', '', '```mermaid', diagram, '```', '', 'after', ''].join('\n');
+  await page.evaluate(
+  /**
+   * Host側の本文を差し替えて外部変更として通知し、以後のMermaid描画要求に小さなSVGで応答する。
+   * @param text - Mermaidのコードブロックを含むMarkdown本文。
+   */
+  (text) => {
+    const previousText = window.__mveHostText;
+    const baseVersion = window.__mveHostVersion;
+    window.__mveHostText = text;
+    window.__mvePhysicalText = text.replace(/\n/g, '\r\n');
+    window.__mveHostVersion += 1;
+    window.__mveMermaidAnswered = new Set();
+    window.__mveMermaidResponder = window.setInterval(
+    /** 未応答のMermaid描画要求へ描画結果を返す。 */
+    () => {
+      for (const message of window.__mveMessages) {
+        if (message.type !== 'renderMermaid' || window.__mveMermaidAnswered.has(message.requestId)) continue;
+        window.__mveMermaidAnswered.add(message.requestId);
+        window.dispatchEvent(new MessageEvent('message', {
+          data: {
+            type: 'mermaidRendered',
+            requestId: message.requestId,
+            svg: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80"><rect width="200" height="80" fill="#ddd"/></svg>',
+            interactions: [],
+            ariaLabel: 'diagram',
+          },
+        }));
+      }
+    }, 20);
+    window.dispatchEvent(new MessageEvent('message', {
+      data: {
+        type: 'externalChanges',
+        baseVersion,
+        version: window.__mveHostVersion,
+        changes: [{ rangeOffset: 0, rangeLength: previousText.length, text }]
+      }
+    }));
+  }, source);
+  try {
+    const button = page.locator('.split-preview .diagram-block.mermaid > button[data-mermaid-drawio]');
+    await button.waitFor({ state: 'attached' });
+    await page.locator('.split-preview .diagram-block.mermaid').hover();
+    // 表示は短いフェードで切り替わるため、不透明度が1になるまで待つ（表示されなければタイムアウトで失敗する）。
+    await page.waitForFunction(
+    /** ホバー中の図のボタンが完全に表示されるまで待つ。 */
+    () => getComputedStyle(
+      document.querySelector('.split-preview .diagram-block.mermaid > button[data-mermaid-drawio]'),
+    ).opacity === '1');
+    const idle = await button.evaluate(
+    /**
+     * ボタンの表示状態とラベルを読み取る。
+     * @param element - 「draw.ioに変換」ボタン。
+     * @returns 不透明度、ラベル、ツールチップ、無効状態。
+     */
+    (element) => ({
+      opacity: getComputedStyle(element).opacity,
+      text: element.textContent,
+      title: element.title,
+      disabled: element.disabled,
+    }));
+    if (idle.opacity !== '1' || idle.text !== 'draw.ioに変換' || !idle.title || idle.disabled) {
+      throw new Error(`Mermaid draw.io button is not shown on hover: ${JSON.stringify(idle)}`);
+    }
+
+    // リボン「表示 > プレビュー」の切り替えで、変換ボタンを隠してHostへ保存を依頼し、もう一度押すと元に戻ること。
+    await page.getByRole('tab', { name: '表示', exact: true }).click();
+    const toggle = page.getByRole('button', { name: 'draw.io変換ボタン', exact: true });
+    const toggleMessagesBefore = await page.evaluate(
+    /** 切り替え前に記録済みのメッセージ数を返す。 */
+    () => window.__mveMessages.length);
+    await toggle.click();
+    await page.locator('.split-preview .diagram-block.mermaid').hover();
+    const hidden = await button.evaluate(
+    /**
+     * 非表示に切り替えた後のボタンの表示とhtml要素の属性を読み取る。
+     * @param element - 「draw.ioに変換」ボタン。
+     * @returns display と html要素の属性値。
+     */
+    (element) => ({
+      display: getComputedStyle(element).display,
+      state: document.documentElement.dataset.mveMermaidDrawioButton,
+    }));
+    const saved = await page.evaluate(
+    /**
+     * 切り替え後にHostへ送られた保存要求を返す。
+     * @param from - 切り替え前のメッセージ数。
+     * @returns 保存要求。送られていなければundefined。
+     */
+    (from) => window.__mveMessages.slice(from).find((message) => message.type === 'setPreviewMermaidDrawioButtonVisible'),
+    toggleMessagesBefore);
+    if (hidden.display !== 'none' || hidden.state !== 'hidden' || saved?.visible !== false
+      || await toggle.getAttribute('aria-pressed') !== 'false') {
+      throw new Error(`ribbon toggle did not hide the Mermaid draw.io button: ${JSON.stringify({ hidden, saved })}`);
+    }
+    await toggle.click();
+    await page.locator('.split-preview .diagram-block.mermaid').hover();
+    const shownAgain = await button.evaluate(
+    /**
+     * 表示に戻した後のボタンの display を読み取る。
+     * @param element - 「draw.ioに変換」ボタン。
+     * @returns display の値。
+     */
+    (element) => getComputedStyle(element).display);
+    if (shownAgain === 'none' || await toggle.getAttribute('aria-pressed') !== 'true') {
+      throw new Error(`ribbon toggle did not show the Mermaid draw.io button again: ${shownAgain}`);
+    }
+    await page.getByRole('tab', { name: 'ホーム', exact: true }).click();
+
+    /**
+     * ボタンを押し、送られた変換要求を返す。
+     * @returns 送信された convertMermaidToDrawio 要求。
+     */
+    const clickAndReadRequest = async () => {
+      const start = await page.evaluate(
+      /** クリック前に記録済みのメッセージ数を返す。 */
+      () => window.__mveMessages.length);
+      await button.click();
+      const requests = await page.evaluate(
+      /**
+       * 押下後に送られた変換要求を読み取る。
+       * @param from - 押下前のメッセージ数。
+       * @returns 変換要求の一覧。
+       */
+      (from) => window.__mveMessages.slice(from).filter((message) => message.type === 'convertMermaidToDrawio'), start);
+      // 画像保存先は先行のスモークが設定を変えるため値は固定せず、現在の設定が渡ることだけを確かめる。
+      if (requests.length !== 1 || requests[0].source !== diagram
+        || typeof requests[0].imageDirectory !== 'string' || !requests[0].imageDirectory) {
+        throw new Error(`Mermaid draw.io button did not send one conversion request: ${JSON.stringify(requests)}`);
+      }
+      await page.waitForFunction(
+      /** 応答待ちの間はボタンが無効になり、処理中のラベルに変わるまで待つ。 */
+      () => {
+        const element = document.querySelector('.split-preview .diagram-block.mermaid > button[data-mermaid-drawio]');
+        return element?.disabled === true && element.getAttribute('aria-busy') === 'true' && element.textContent === 'draw.ioに変換中...';
+      });
+      return requests[0];
+    };
+
+    // 失敗の応答: 本文は変わらず、ボタンは再び押せる状態に戻る。
+    const failed = await clickAndReadRequest();
+    await page.evaluate(
+    /**
+     * Hostの失敗応答を模擬する。
+     * @param requestId - 変換要求のID。
+     */
+    (requestId) => window.dispatchEvent(new MessageEvent('message', {
+      data: { type: 'operationFailed', requestId, message: 'Unsupported diagram type' },
+    })), failed.requestId);
+    await page.waitForFunction(
+    /** 失敗後にボタンが通常の状態へ戻るまで待つ。 */
+    () => {
+      const element = document.querySelector('.split-preview .diagram-block.mermaid > button[data-mermaid-drawio]');
+      return element?.disabled === false && element.textContent === 'draw.ioに変換';
+    });
+    if (await page.evaluate(
+    /** 失敗の応答の後のHost側の本文を返す。 */
+    () => window.__mveHostText) !== source) {
+      throw new Error('a failed Mermaid draw.io conversion changed the document');
+    }
+
+    // 成功の応答: コードブロックだけが図へのリンク付き画像へ置き換わり、前後の本文と改行は保たれる。
+    await page.locator('.split-preview .diagram-block.mermaid').hover();
+    const converted = await clickAndReadRequest();
+    const path = 'assets/smoke/diagram-20261211-102030.drawio.svg';
+    await page.evaluate(
+    /**
+     * Hostの成功応答を模擬する。
+     * @param arg - 変換要求のIDと保存した図の参照。
+     */
+    ({ requestId, path: savedPath }) => window.dispatchEvent(new MessageEvent('message', {
+      data: { type: 'mermaidDrawioConverted', requestId, path: savedPath },
+    })), { requestId: converted.requestId, path });
+    const expected = ['# Mermaid to draw.io smoke', '', `[![draw.io](${path})](${path})`, '', 'after', ''].join('\n');
+    await page.waitForFunction(
+    /**
+     * Host側の本文が期待どおりに置き換わるまで待つ。
+     * @param text - 置き換え後の本文。
+     */
+    (text) => window.__mveHostText === text, expected);
+  } finally {
+    await page.evaluate(
+    /** Mermaid描画要求への応答を止める。 */
+    () => window.clearInterval(window.__mveMermaidResponder));
+  }
+}
+
+/**
  * 幅指定のない画像が、読込前の仮幅320pxではなく実寸（表示可能幅が上限）で表示されることを検証する。
  * 枠の作成時点で未ロードの状態を確実に再現するため、画像の応答を「2枚とも枠が作られるまで」保留する。
  * 固定時間の遅延では、入力中や表示領域判定で枠の作成が遅れたときに先に読込が終わり、修正前の不具合を見逃す。
@@ -4229,6 +4425,7 @@ try {
   ) === length, imageSmokeSource.length);
   await runImageZoomSmoke();
   await runDrawioClickSmoke(page);
+  await runMermaidDrawioSmoke(page);
   await runUnsizedImageWidthSmoke(page);
   await runEditorLinkSmoke(page);
   await runRibbonSplitButtonSmoke(page);

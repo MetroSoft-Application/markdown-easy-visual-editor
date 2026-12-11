@@ -1,31 +1,34 @@
 # Markdown Easy Visual Editor
 
-Markdown Easy Visual Editor is a VS Code extension for writing Markdown and Textile with a live visual preview. Your document remains in its source format, so you can edit it directly while reviewing the rendered result beside it.
+This is a VS Code extension for writing Markdown and Textile.\
+Your document stays in its source format.\
+Edit the source directly.\
+View the live preview beside it as you edit.
 
 <img src="./resources/image1.png" alt="image" width="800">
 
 ## Features
 
 - Edit Markdown and preview the result side by side.
-- Open `.textile` documents in the visual editor, and use Textile syntax alongside Markdown in Markdown documents.
+- Open `.textile` files in the visual editor. Use Textile syntax in Markdown too.
 - Switch between split view, text-only view, and preview-only view.
-- Use the ribbon to format text, create lists, insert links, images, tables, code blocks, math, Mermaid diagrams, footnotes, alerts, and more.
-- Convert the whole document between Textile and Markdown from the **Convert** tab, and convert it back; the preview stays the same.
+- Format text and create lists from the ribbon. Insert links, images, and tables. Add code blocks, math, or Mermaid diagrams. The ribbon also offers footnotes, alerts, and more.
+- Convert the whole document from the **Convert** tab. Switch between Textile and Markdown. Convert back and keep the same preview.
 - Navigate long documents with an outline generated from headings.
-- Number headings (1., 1.1, 1.1.1) in the preview and PDF/HTML exports without changing the source.
+- Number headings in the preview, PDF, and HTML. Numbers look like `1.`, `1.1`, and `1.1.1`. The source stays the same.
 - Search and replace text with `Ctrl+F` on Windows/Linux or `Cmd+F` on macOS.
 - Complete link paths and heading anchors while typing Markdown links.
-- Update relative links automatically when files or folders are moved or renamed in VS Code.
+- Move or rename files or folders in VS Code. Relative links can update automatically.
 - Paste or drop images into a document and save them as local assets.
 - Resize and align images directly in the preview.
-- Insert draw.io diagrams and open them in the draw.io editor with one click from the preview.
-- Copy tables as TSV and paste spreadsheet data into Markdown tables.
-- Edit Markdown tables in a spreadsheet-like table editor, including direct cell editing, row and column operations, column-width and row-height adjustment, and moving or resizing the editor.
+- Insert draw.io diagrams. Click a diagram in the preview to open it in the draw.io editor.
+- Copy tables as TSV. Paste spreadsheet data into Markdown tables.
+- Edit Markdown tables like a spreadsheet. Edit cells. Manage and resize rows and columns. Move or resize the editor.
 - Review local links and images before exporting.
 - Preview and export your document as a PDF.
-- Export your document as HTML, with options for images and linked Markdown files.
-- Export your document as an editable Word document (DOCX) with native equations.
-- Right-click selected source text to attach its file range to the Copilot Chat view.
+- Export to HTML. Set options for images and linked Markdown.
+- Export an editable Word document (DOCX). It uses native Word equations.
+- Right-click selected source text. Attach that file range to the Copilot Chat view.
 
 ## Requirements
 
@@ -35,11 +38,13 @@ Markdown Easy Visual Editor is a VS Code extension for writing Markdown and Text
 
 ## Get started
 
-1. Open a folder containing a `.md` or `.markdown` file in VS Code.
-2. Open the Markdown file.
-3. If it opens as a regular text editor, right-click the file and choose **Open With > Markdown Easy Visual Editor**. You can also run **Markdown Easy Visual Editor: Open in visual editor** from the Command Palette.
-4. Edit the document in the text pane and review the result in the preview pane.
-5. Save the document with `Ctrl+S` (`Cmd+S` on macOS).
+1. Open a folder in VS Code. Open a `.md` or `.markdown` file in it.
+2. If it opens in the regular editor, right-click the file.\
+   Choose **Open With > Markdown Easy Visual Editor**.\
+   Or run this command from the Command Palette:
+   - **Markdown Easy Visual Editor: Open in visual editor**
+3. Edit in the text pane and check the live preview.
+4. Save with `Ctrl+S` (`Cmd+S` on macOS).
 
 ## Choose a view
 
@@ -49,24 +54,34 @@ The view buttons at the top of the editor provide three layouts:
 - **Text only**: focus on the Markdown source.
 - **Preview only**: read the rendered document without the editing pane.
 
-Use the **View** tab's **Outline** button to show or hide the heading outline. Select a heading in the outline to jump to that section. Use **Ctrl+wheel** or **Cmd+wheel** to zoom the editor and preview.
+Toggle the heading outline with **View > Outline**. Choose a heading to jump to its section.\
+Zoom the editor and preview with **Ctrl+wheel** or **Cmd+wheel**.
 
 ![View controls, document outline, source, and preview](./resources/readme-view-outline.png)
 
-Right-click an outline item or a heading in the split Markdown preview, then choose **Copy link to section** for a same-document link or **Copy section link from this workspace folder** for a link usable from other Markdown files in that folder. The workspace link uses a folder-rooted path (for example, `[Heading](/guides/setup.md#setup "MVE workspace-root link")`); the title marks the path for this extension and is hidden in its preview. A stationary right-click opens this menu; right-click and drag on an outline item still reorders its section.
+Right-click an outline item or a heading in the split Markdown preview. Keep the pointer still to open the menu.\
+Right-drag an outline item to move its section.
+
+Choose **Copy link to section** for a link within the document.\
+For links from another Markdown file in the same workspace folder:
+
+- **Copy section link from this workspace folder**
+
+Workspace links start at the folder root. Example: `[Heading](/guides/setup.md#setup "MVE workspace-root link")`. The title marks the path for the extension. The preview hides the title.
 
 The ribbon can be collapsed when you need more space for your document.
 
 ### Reorder sections from the outline
 
-Right-click and drag an outline item to reorder the corresponding Markdown section. The dragged heading and all of its descendants move together. A drop position is shown before or after the target heading.
+Right-drag an outline item to move its Markdown section. The heading and all descendants move together.\
+The drop marker sits before or after the target heading.
 
 The heading level must not change during a move:
 
-- A parent can be moved to another parent at the same heading level, together with all of its children.
-- A child can be moved to another parent when it remains at the same heading level. Its descendants move with it.
-- A child can be dropped on a parent with no child headings. It becomes the first child of that parent without changing its heading level.
-- Moves between different heading levels, such as moving a `#` heading onto a `##` heading, are not allowed.
+- Move a parent to another parent at the same level. All its children move with it.
+- Move a child to another parent if its level stays the same. Its descendants move with it.
+- Drop a child on a parent with no child headings. It becomes the first child and keeps its level.
+- Moves across heading levels are blocked. For example, you cannot drop `#` onto `##`.
 
 For example, moving `# A` after `# B` carries the entire `# A` section:
 
@@ -78,7 +93,7 @@ Before:                 After:
 ## B-1                  ## A-1
 ```
 
-Moving `## A-1` after `## B-1` changes its parent while keeping it a level-2 heading:
+Move `## A-1` after `## B-1` to change its parent. It stays at level 2:
 
 ```text
 Before:                 After:
@@ -88,74 +103,105 @@ Before:                 After:
 ## B-1                  ## A-1
 ```
 
-Undo and redo can be used after a successful outline move. Left-clicking an outline item continues to navigate to that heading.
+After a move, you can undo or redo it.
 
 ## Edit and format Markdown
-
-The ribbon is organized into tabs so common actions are easy to find.
 
 ### Home
 
 ![demo1](./resources/demo1.gif)
 
-Apply headings, quotes, bullet lists, numbered lists, task lists, indentation, and text formatting such as bold, italic, strikethrough, underline, highlight, inline code, superscript, and subscript.
+Apply headings, quotes, lists, and indentation. Use bulleted, numbered, or task lists. For text, use bold, italic, strikethrough, or underline. You can also use highlights and inline code. Superscript and subscript are available too.
 
 ![Home ribbon with Markdown source and live preview](./resources/readme-home.png)
 
 ### Insert
 
-- Insert links, images, tables, horizontal rules, line breaks, blank lines (`<br>`), code blocks, mathematical expressions, footnotes, tables of contents, page breaks, callouts, and emoji.
-- **Code block**, **Mermaid**, and **Emoji** are split buttons. Click **▾** to choose a code block language, a Mermaid diagram type (31 types listed in the Mermaid documentation, such as flowchart, sequence, class, Gantt, and mind map; ZenUML is not included because the preview cannot draw it), or an emoji, and it is inserted right away. Click the button itself to insert the last choice again; its name is shown under the button. The first choices are plain text, flowchart, and 📘. If text is selected, **Code block** wraps it in a code block with the chosen language.
+- Insert links, images, tables, or horizontal rules. Add line breaks, blank lines (`<br>`), or page breaks. Insert code blocks, math, footnotes, or tables of contents. Callouts and emoji are also available.
+- **Code block**, **Mermaid**, and **Emoji** are split buttons.\
+  Click **▾** to choose and insert an item. Pick a language, diagram type, or emoji.\
+  The last choice appears below the button. Click the main button to reuse it. Plain text, flowchart, and 📘 are the defaults.\
+  **Code block** wraps selected text in a code block. It uses the chosen language.
+- The Mermaid menu omits ZenUML because the preview cannot render it.
+- Mermaid offers 31 types listed in its documentation.\
+  Examples include flowcharts, sequence diagrams, and class diagrams.\
+  Gantt charts and mind maps are also available.
 
 ![Insert ribbon with source and live preview](./resources/readme-insert.png)
 
 ### Table
 
-Place the cursor inside a Markdown table to:
+Place the cursor in a Markdown table to use the table tools.
 
-- Open the table editor and edit cells directly. Column widths and row heights fit the cell contents when it opens, and a column widens while you type so the text does not wrap.
-- Click **Auto-fit** to fit column widths and row heights to the contents of the selected range, or of the whole table.
-- Close the table editor with ×, Esc, or Ctrl+Enter to apply the changes; press Ctrl+Z in the editor to undo them.
+- Open the table editor and edit cells directly. Columns and rows fit their contents when the editor opens. Columns widen as you type to prevent wrapping.
+- Use **Auto-fit** to size columns and rows to their contents. Apply it to the selection or the whole table.
+- Close the table editor with ×, Esc, or Ctrl+Enter to apply changes.\
+  Press Ctrl+Z in the editor to undo.
 - Add or delete rows and columns.
 - Copy rows and columns, and drag row and column headers to reorder them.
 - Toggle the header row.
 - Align cells left, center, or right.
-- Click column boundaries to auto-fit column widths to their contents, or drag them for manual adjustment. Click row boundaries to auto-fit row heights, or drag them for manual adjustment.
-- Drag the title bar to move the table editor or the bottom-right corner to resize it.
+- Click column or row boundaries to fit them to the contents. Drag a boundary to set the size by hand.
+- Drag the title bar to move the table editor. Drag the bottom-right corner to resize it.
 - Set a header name when adding a column.
 - Copy the table as tab-separated values with **Copy as TSV**.
 
 ![Spreadsheet-like Markdown table editor](./resources/readme-table-editor.png)
 
-To bring spreadsheet data into Markdown, copy the cells and paste them into the editor. The data is inserted as a Markdown table or added to the table at the cursor position.
+Copy spreadsheet cells and paste them into the editor. This inserts a Markdown table. If the cursor is in a table, it adds the data there.
 
 Press `Alt+Enter` inside a table cell to insert a line break in that cell.
 
 ### View
 
-Open the same Markdown document as a regular text editor beside the visual editor, toggle the outline, and adjust the viewing layout.
+Open the same Markdown file in a regular text editor. It opens beside the visual editor. Toggle the outline or adjust the layout.
 
-Choose **Heading numbers** to number headings as `1.`, `1.1`, `1.1.1` in the preview, print preview, and PDF and HTML exports. The Markdown source and the link targets of headings do not change. **From H1** numbers every heading; **From H2** leaves H1 as the document title and starts at H2. Headings inside quotes and lists and the heading drawn by front matter are not numbered. A skipped level is shown as `0`, for example `1.0.1` for an H3 directly after an H1. Front matter is recognized only when it starts on the first line and its first key follows `---` directly. DOCX exports and Marp slides are not numbered.
+Choose **Heading numbers** for numbers like `1.`, `1.1`, and `1.1.1`. They appear in the preview, print preview, PDF, and HTML.\
+The source and heading links stay the same. DOCX and Marp have no heading numbers.
+
+**From H1** numbers every heading. **From H2** starts at H2 and leaves H1 as the title. A skipped level appears as `0`, as in `1.0.1` for H3 directly after H1.
+
+Numbering skips headings in quotes and lists. It also skips the heading rendered from front matter. Front matter starts on line one. Its first key must follow `---` directly.
 
 ### Convert
 
-Rewrite the whole document between Textile and Markdown with **To Markdown** or **To Textile**. The editor switches its rendering to the target syntax at the same time, so the preview shows the same content. The change is a single edit, so **Undo** restores both the text and the previous rendering.
+Choose **To Markdown** or **To Textile** to convert the whole document.\
+The preview shows the same content in the target syntax.\
+One **Undo** restores the text and preview.
 
 ![Convert ribbon with a Markdown document and its preview](./resources/readme-convert-markdown.png)
 
 ![The same document after To Textile, with the same preview](./resources/readme-convert-textile.png)
 
-Headings, paragraphs, line breaks, quotes, code blocks, lists, tables, links, images, footnotes, and inline formatting are converted to the target syntax with the same meaning. The conversion never writes HTML. Elements that the target syntax cannot draw keep their meaning in plain syntax: Mermaid diagrams and display math become code blocks with the language `mermaid` or `math`, inline math and task-list marks stay as text, and front matter becomes a Textile comment (`###.`). Textile-only syntax, such as classes, alignment, abbreviations, and definition lists, stays as Textile in the Markdown document, because the Markdown preview also renders it. HTML that was already in the document stays as it is. The two previews can differ in small ways, such as the language label and **Copy** button on Markdown code blocks, the position of footnotes, and checkboxes or rendered diagrams that appear only in the Markdown preview.
+Conversion keeps the meaning of headings, paragraphs, and line breaks.\
+Quotes, code blocks, lists, and tables keep their meaning. So do links, images, footnotes, and inline formatting.\
+Existing HTML stays intact. Conversion adds no HTML.
 
-The editor renders the document before and after the conversion and compares the content to catch conversion mistakes, and always applies the conversion. Some structures have no equivalent in Textile, such as nested quotes, a list inside a quote, or a code block inside a list item; these are written in the closest form and a message shows the line where the preview may change. Marp slide decks are converted too, and the regular preview is shown instead of slides.
+Plain syntax preserves elements the target cannot render.\
+Mermaid becomes a `mermaid` code block. Display math becomes a `math` code block.\
+Inline math and task marks stay as text. Front matter becomes a Textile comment (`###.`).\
+The Markdown preview renders Textile-only syntax too. Classes, alignment, abbreviations, and definition lists stay in Textile.
 
-Converting back applies the reverse of the conversion rules, so a round trip keeps the same preview and returns documents written in the standard form unchanged. Equivalent spellings are written in one standard form: for example, `__bold__` becomes `**bold**`, reference links become inline links, footnote labels become numbers, line breaks inside a paragraph are joined, and a hard line break is written with a trailing backslash (`\`).
+Markdown code blocks can show a language label and **Copy**. Footnote positions can differ.\
+Some checkboxes and diagrams render only in Markdown.
 
-The file name and extension are not changed. The editor remembers the converted format for each file in the workspace, so the file is shown in that format when it is opened again. In another workspace, the file is shown in the format of its extension.
+The editor always applies the conversion.\
+Textile lacks nested quotes and lists in quotes. It also lacks code blocks in list items.\
+The editor uses the closest form.\
+A message marks the line where the preview may change. Marp decks open in the regular preview after conversion.
+
+Convert back to reverse the rules. A round trip keeps the preview. Text in standard form also stays the same.\
+Other spellings use one standard form. For example, `__bold__` becomes `**bold**`. Reference links become inline links. Footnote labels become numbers. Lines within a paragraph join.\
+Hard line breaks use a trailing backslash (`\`).
+
+The file name and extension stay the same.\
+The editor remembers each file's converted format in the workspace.\
+It uses that format when you reopen the file.\
+Elsewhere, the file extension sets the format.
 
 ### Help
 
-Open **Shortcuts** for the built-in keyboard shortcut list, or open **Features** for a quick overview of the available editing tools.
+Open **Shortcuts** for the built-in keyboard shortcuts. Open **Features** for an overview of the editing tools.
 
 ![Help ribbon and built-in keyboard shortcuts](./resources/readme-help-shortcuts.png)
 
@@ -163,22 +209,37 @@ Open **Shortcuts** for the built-in keyboard shortcut list, or open **Features**
 
 ### Complete link paths and headings
 
-While typing a link destination in the source editor, suggestions appear automatically. Press `Ctrl+Space` to show them again.
+Link suggestions appear as you type a destination in the source editor. Press `Ctrl+Space` to show them again.
 
-- After `](`, `[id]: `, or an HTML `src="` / `href="`, choose a file from the document's workspace folder. The path is inserted relative to the current document, with spaces and parentheses encoded.
-- After `#`, choose a heading. `[text](#` lists headings in the current document, and `[text](guide.md#` lists headings in `guide.md`. Anchors use the same IDs as the preview and **Copy link to section**.
+- File suggestions appear after `](` or `[id]: `. They also appear after HTML's `src="` or `href="`. Choose a file from the document's workspace folder. The path is relative to the current document. Spaces and parentheses are encoded.
+- Use `#` for heading suggestions.\
+  `[text](#` lists headings in the current file. `[text](guide.md#` lists headings in `guide.md`.\
+  Anchor IDs match the preview and **Copy link to section**.
 
 Suggestions are not shown inside code or in `.textile` documents.
 
 ### Update links when files move
 
-When you move or rename a file or folder in VS Code (for example, in the Explorer), the extension finds Markdown files with relative links to it and asks whether to update them. Choose **Update** for this move, **Always update** to stop asking, or **Don't update** to turn the feature off. You can change this later with **Markdown Easy Visual Editor: Links: Update On File Move**.
+Move or rename a file or folder in VS Code, for example in Explorer.\
+The extension finds Markdown files with relative links to it. A prompt asks whether to update those links.
 
-- Links in the moved Markdown file itself are also updated so they keep pointing to the same targets.
-- Moves made while the question is still open are included when you answer, so the number of files in the question is an estimate. Until you answer (or dismiss) it, later moves wait.
-- `#heading` and `?query` parts, `./` prefixes, and link titles are kept. Links inside code, URLs, and absolute paths are not changed.
-- The changes are applied as a refactoring, so they can be undone with **Undo**. Whether the changed files are saved follows VS Code's **Files: Refactoring Auto Save** setting.
-- This works after VS Code finishes starting, even if no file is open in the visual editor. It is skipped when VS Code's built-in **Markdown: Update Links On File Move** setting is enabled, so links are not edited twice.
+- **Update** applies to this move.
+- **Always update** skips future prompts.
+- **Don't update** turns the feature off.
+
+Change this later in VS Code settings:
+
+**Markdown Easy Visual Editor: Links: Update On File Move**
+
+- Links inside a moved Markdown file update too. They keep pointing to the same targets.
+- The prompt shows an estimated file count. Later moves wait for an answer or dismissal. Your answer includes those moves.
+- `#heading`, `?query`, `./` prefixes, and titles stay intact.\
+  Code links, URLs, and absolute paths stay intact too.
+- The update is a refactoring. Use **Undo** to reverse it.\
+  VS Code follows **Files: Refactoring Auto Save**.
+- This works once VS Code starts, even with no visual editor open.\
+  VS Code alone updates the links if this setting is on:\
+  **Markdown: Update Links On File Move**
 
 ## Images
 
@@ -186,39 +247,51 @@ When you move or rename a file or folder in VS Code (for example, in the Explore
 
 ![demo2](./resources/demo2.gif)
 
-Save the Markdown document first, then use any of these methods while the source editor is editable:
+Save the Markdown document first.\
+Use one of these methods while the source is editable:
 
 - Paste an image with `Ctrl+V` or `Cmd+V`.
 - Drag an image file into the editor.
 - Choose **Insert > Image** and select an image file.
 
-The extension inserts a relative Markdown reference into the document. A selected image that is already in the document's folder or the workspace is referenced where it is, without making a copy. Pasted and dropped images, and selected images from outside those folders, are saved locally first. By default, images are stored in:
+The editor inserts a relative Markdown reference.\
+Selected files in the document folder or workspace stay in place.\
+Pasted, dropped, or external images are saved locally first.\
+The default folder is:
 
 ```text
 assets/<document-name>/
 ```
 
-To change this rule from the editor, open the **Settings** tab and edit **Image save path rule**. The value is relative to the Markdown file; `${documentBasename}` is replaced with the document name without its extension, and `.` saves images beside the document.
+Edit **Image save path rule** on the **Settings** tab. The path is relative to the Markdown file.\
+`${documentBasename}` is the file name without its extension. Use `.` to save images beside the document.
 
-When a preview is visible, select an image to inspect its alt text and reference. You can also drag its resize handle or use the alignment controls. Changes are written back to the Markdown source.
+Select an image in the preview to see its alt text and reference. Drag its handle to resize it. Use the alignment controls to align it. Changes are written back to the Markdown source.
 
 ![Image properties in the preview](./resources/readme-image-preview.png)
 
 ![Image resizing in the live preview](./resources/readme-image-resize.png)
 
-PNG, APNG, JPEG, GIF, WebP, BMP, SVG, AVIF, ICO, HEIC, HEIF, JXL, and TIFF images are supported.
+Supported image formats:
 
-Remote images can be displayed when **Markdown Easy Visual Editor: Remote Images Enabled** is enabled in VS Code settings.
+- PNG, APNG, JPEG, GIF, WebP, BMP, and SVG
+- AVIF, ICO, HEIC, HEIF, JXL, and TIFF
+
+To display remote images, enable this option in VS Code settings:
+
+- **Markdown Easy Visual Editor: Remote Images Enabled**
 
 ### Insert and edit a draw.io diagram
 
 Create an editable [draw.io](https://www.drawio.com/) diagram without leaving the document. Editing requires the [Draw.io Integration](https://marketplace.visualstudio.com/items?itemName=hediet.vscode-drawio) extension (`hediet.vscode-drawio`).
 
-1. Save the Markdown document, place the cursor where the diagram should appear, and choose **Insert > draw.io**.
+1. Save the Markdown document. Put the cursor where the diagram should go. Choose **Insert > draw.io**.
 
    ![The draw.io button on the Insert ribbon](./resources/readme-drawio-button.png)
 
-2. A small placeholder diagram is saved in the image folder (by default `assets/<document-name>/`) with a timestamped name such as `diagram-20261105-000337.drawio.svg`. An existing file with the same name is not overwritten; a sequence number such as `-2` is added instead. A linked image is inserted at the cursor, and the preview shows the diagram:
+2. The editor saves a small placeholder diagram in the image folder. The default folder is `assets/<document-name>/`. File names include a timestamp. Example: `diagram-20261105-000337.drawio.svg`.\
+   For a duplicate name, it adds a suffix such as `-2`.\
+   It inserts a linked image at the cursor. The preview shows the diagram:
 
    ```markdown
    [![draw.io](assets/architecture/diagram-20261105-000337.drawio.svg)](assets/architecture/diagram-20261105-000337.drawio.svg)
@@ -226,15 +299,37 @@ Create an editable [draw.io](https://www.drawio.com/) diagram without leaving th
 
    ![A placeholder diagram created and shown in the preview](./resources/readme-drawio-inserted.png)
 
-3. Click the diagram in the preview to open it in the draw.io editor. Edit and save it there; the preview updates automatically.
+3. Click the diagram in the preview to open it in the draw.io editor. Edit and save it there. The preview updates automatically.
 
    ![The diagram opened in the draw.io editor](./resources/readme-drawio-editor.png)
 
-Clicking a local `.drawio.svg` or `.dio.svg` image in the preview, including Marp slide previews, opens the draw.io editor, even if the image was inserted without a link. Remote images keep the usual image preview. If the Draw.io Integration extension is not installed, the file opens in the default editor and a notification offers to show the extension.
+The preview opens local `.drawio.svg` and `.dio.svg` images in draw.io. Click an image to open it. Marp previews and unlinked images work too. Remote images use the usual image preview. Without Draw.io Integration, the file opens in the default editor. A notification offers to show the extension.
 
-When an SVG is saved to the image folder through **Copy as SVG** (paste as SVG) in the source editor's context menu, by pasting or dropping a file, or by choosing a file that must be copied, an SVG containing draw.io diagram data is saved as `.drawio.svg`, keeping it editable in the draw.io editor. Other SVGs are saved as `.svg`. The decision uses the file content, not its name.
+#### Convert a Mermaid diagram to draw.io
 
-To jump from `.drawio.svg` to the DrawIO editor, you need to add the following settings to `settings.json`.
+Point at a rendered Mermaid diagram in the Markdown preview.\
+Click **Convert to draw.io** at the top right.
+
+Conversion uses the draw.io bundled with Draw.io Integration.\
+The converter and defaults match **Arrange > Insert > Mermaid**.\
+The `.drawio.svg` goes in the image folder used by **Insert > draw.io**.
+
+A linked image replaces the Mermaid block. Click it to open draw.io.\
+Edit shapes individually. You can also edit the saved Mermaid source. **Undo** restores the block.
+
+- Conversion uses the PDF browser (Edge or Chrome). It opens no visible window. It takes a few seconds. The button shows when conversion is running.
+- draw.io lays out the diagram. Pele renders the preview. The results can look different.
+- Document content stays local. The browser fetches only the font. It uses Google Fonts, as in draw.io.\
+  If the fetch fails, the diagram references the external font.
+- If the editor cannot find the source block, it skips conversion. This can happen in quotes or lists. If draw.io fails to convert, the editor shows the reason. It creates no file.
+- Turn off **View > Preview > draw.io button** to hide the button. This works like the image resize controls. The choice applies to every document. It is stored in this setting:
+  - `markdownEasyVisualEditor.preview.mermaidDrawioButtonVisible`
+
+When saving to the image folder, the editor checks the SVG itself.\
+This includes **Copy as SVG** in the source context menu. That action pastes as SVG. Pasted and dropped files are checked too. So are selected files that need a copy.\
+SVGs with draw.io data use `.drawio.svg` so draw.io can edit them. Other SVGs use `.svg`. The contents determine the extension.
+
+Add this editor association to `settings.json`. It opens `.drawio.svg` files in the DrawIO editor.
 
 ```json
 "workbench.editorAssociations": {
@@ -245,8 +340,7 @@ To jump from `.drawio.svg` to the DrawIO editor, you need to add the following s
 
 ## Supported Markdown
 
-The renderer follows CommonMark and GitHub Flavored Markdown (GFM) conventions and supports:
-Mermaid diagrams are rendered with Pele.
+The renderer follows CommonMark and GitHub Flavored Markdown (GFM). It supports the following:
 
 - Headings and heading-based outlines
 - Bullet lists, numbered lists, and task lists
@@ -273,14 +367,17 @@ flowchart TD
   A[Start] --> B[Done]
 ```
 
-In the Markdown preview, right-click a rendered Mermaid diagram and choose **Copy as PNG** to copy the whole diagram as an image. SVG diagrams are rasterized at 3× their source dimensions, independent of preview zoom; diagrams already displayed as raster images retain their source resolution. Very large diagrams are scaled down to fit the PNG size limit.
+In the Markdown preview, right-click a rendered Mermaid diagram. Choose **Copy as PNG** to copy the whole diagram as an image.\
+SVGs rasterize at 3× the source width and height. Preview zoom has no effect.\
+Raster diagrams keep their resolution. Large diagrams shrink to fit the PNG limit.
 
 
 ![Rendered Markdown with tables, code, math, and Mermaid](./resources/readme-markdown-preview.png)
 
 ### Marp slide previews
 
-Add `marp: true` to the YAML front matter at the start of a Markdown file to render it as a Marp slide deck automatically:
+Add `marp: true` to the opening YAML front matter.\
+The file renders as a Marp slide deck:
 
 ```yaml
 ---
@@ -291,17 +388,20 @@ marp: true
 ![Marp slide preview](./resources/readme-marp-preview.png)
 
 - Marp slides appear in split view, preview-only view, and print preview.
-- The preview returns to the regular Markdown or PDF path when the marker is removed or set to `false`.
+- Remove the marker or set it to `false`.\
+  The preview returns to regular Markdown or PDF rendering.
 - The built-in `default`, `gaia`, and `uncover` themes are available.
-- PDF export outputs one page per slide at the slide size (for example, 16:9 or 4:3). HTML export uses the regular document output.
+- PDF uses one page per slide, at the slide size. Examples: 16:9 and 4:3. HTML uses regular document output.
 
 ## Supported Textile
 
-- Open `.textile` documents in the visual editor to preview Textile formatting, lists, tables, links, images, and code. 
-- Textile headings appear in the outline, nested list markers are highlighted while editing, and rendered content is included in HTML/PDF exports.
-- A Textile code block with the language `mermaid` (`bc(mermaid).`) is drawn as a Mermaid diagram, as in Markdown.
-- Markdown files can mix recognized Textile syntax. Markdown takes precedence where the syntaxes overlap.
-- The **Convert** ribbon tab rewrites the whole document between Textile and Markdown using syntax with the same meaning.
+- Open `.textile` documents in the visual editor. Preview Textile formatting, lists, and tables. Links, images, and code appear too.
+- Textile headings appear in the outline. Nested list markers are highlighted as you edit.\
+  HTML and PDF exports include the rendered content.
+- Use `bc(mermaid).` for a Textile code block with the `mermaid` language. It renders a Mermaid diagram, just as in Markdown.
+- Markdown files can use recognized Textile syntax. Markdown wins where the syntaxes overlap.
+- Use **Convert** to convert the entire document.\
+  It uses equivalent Textile or Markdown syntax.
 
 ```text
 h1. Textile heading
@@ -318,23 +418,35 @@ p. A paragraph with *strong*, +inserted+, and @inline code@.
 ![demo3](./resources/demo3.gif)
 
 1. Open the **Export** tab.
-2. Choose **Print settings** and configure the paper (A0–A6, B4, or B5), orientation, margins, header/footer, and typography.
+2. Choose **Print settings**. Pick the size (A0–A6, B4, or B5) and orientation.\
+   Set margins, headers, footers, and typography.
    - Body, H1–H6, and code font sizes can be set independently.
-   - Line height and paragraph spacing can also be adjusted. The font family follows **Preview font** on the **Settings** tab.
-   - Choose **Save new** to save the current print settings under a name, then switch between saved settings from the list in the panel or on the **Export** tab. Use **⋯** to overwrite, rename, delete, import, or export saved settings as JSON.
-   - Add any number of regular-expression rules and replacement strings to change text in PDF previews, PDF output, and HTML output without modifying the Markdown source. The same rules also apply to DOCX output.
-   - Body matches can span inline formatting, but do not cross paragraph, line-break, or link boundaries.
+   - Adjust line height and paragraph spacing.\
+     The font family follows **Settings > Preview font**.
+   - Choose **Save new** to name and save the settings.\
+     Switch presets in the panel or the **Export** tab.\
+     Use **⋯** to overwrite, rename, or delete a preset. It also imports and exports JSON.
+   - Add as many regex rules and replacements as needed.\
+     They change text in PDF previews.\
+     They also change PDF, HTML, and DOCX output. The source stays the same.
+   - Body matches can span inline formatting.\
+     They stop at paragraphs, line breaks, or links.
 3. Choose **Print preview** to review the result.
 4. Choose **Export PDF**.
-5. Leave **Export to the same folder without a dialog** enabled to save beside the Markdown file, or disable it to select the destination.
+5. Leave **Export to the same folder without a dialog** on.\
+   This saves beside the Markdown file. Turn it off to pick a destination.
 
 ![PDF print settings](./resources/readme-print-settings.png)
 
-- Use **Preflight check** before exporting to review missing local images, missing local links, invalid tables, and other document issues that may affect the result.
+- Run **Preflight check** before export.\
+  It checks for missing local images and broken local links. It also finds invalid tables.\
+  It also flags other issues that may affect output.
   ![demo4](./resources/demo4.gif)
 
   ![Preflight check control and unresolved local references](./resources/readme-preflight-clean.png)
-- PDF export requires a trusted workspace and Microsoft Edge or Google Chrome. The extension first tries Microsoft Edge and then Google Chrome. If neither browser is detected, set **Markdown Easy Visual Editor: PDF Browser Path** in VS Code settings to the executable path of Edge or Chrome.
+- PDF export needs a trusted workspace and Edge or Chrome. The extension tries Edge first.\
+  If neither is found, set the executable path here:
+  - **Markdown Easy Visual Editor: PDF Browser Path**
 
 ## Export to HTML
 
@@ -342,31 +454,39 @@ The **Export** tab can convert the current Markdown document to HTML.
 
 1. Open the **Export** tab.
 2. Choose the HTML options:
-   - **Embed images in HTML**: embed local images as data URLs, or leave them as relative paths when unchecked.
-   - **Convert linked Markdown**: recursively convert local links to other Markdown files and update the links to their generated HTML files.
-   - **Export directly to the same folder**: save the HTML beside the source Markdown file without showing a save dialog. This option is enabled by default.
+   - **Embed images in HTML**\
+     On: embed local images as data URLs. Off: keep relative paths.
+   - **Convert linked Markdown**\
+     Follow local Markdown links recursively. Convert linked files to HTML. Point the links to those HTML files.
+   - **Export directly to the same folder**\
+     Save HTML beside the source without a dialog. This is on by default.
 3. Choose **Export HTML**.
-4. Choose **Open** in the completion notification to view the generated HTML in Markdown Easy Visual Editor's HTML preview. Links between exported HTML files open in the same preview. To preview an existing HTML file, right-click it in Explorer and choose **Markdown Easy Visual Editor: Preview HTML**.
+4. Choose **Open** in the completion notification.\
+   The file opens in this extension's HTML preview. Links between exports open there too.\
+   For an existing HTML file, right-click it in Explorer. Choose:
+   - **Markdown Easy Visual Editor: Preview HTML**
 
 ![HTML export options](./resources/readme-export-options.png)
 
-When linked Markdown conversion is enabled, each linked Markdown file is also written as an HTML file in the corresponding location. Mermaid diagrams are rendered as SVG in the generated HTML. HTML export requires a trusted workspace.
+Linked Markdown files export as HTML when the option is on. Each HTML file goes in its corresponding location. The generated HTML uses SVG for Mermaid diagrams. HTML export requires a trusted workspace.
 
 ![Generated HTML in the editor preview](./resources/readme-html-preview.png)
 
 ## Export to DOCX
 
-The **DOCX** group on the **Export** tab saves the current document as an editable Word document.
+The **DOCX** group is on the **Export** tab. It saves the document as an editable Word file.
 
 1. Open the **Export** tab.
-2. Set the page size, margins, font sizes, header, footer, and replacement rules in **Print settings**. DOCX export uses the same print settings as PDF export.
-3. Leave **Export directly to same folder** in the **DOCX** group enabled to save the DOCX beside the source Markdown file, or disable it to select the destination.
+2. Open **Print settings**. Set page size, margins, and font sizes.\
+   Set the header, footer, and replacement rules. DOCX and PDF share these settings.
+3. In the **DOCX** group, find **Export directly to same folder**. Leave it on to save beside the source Markdown file. Turn it off to choose a destination.
 4. Choose **Export DOCX**.
-5. Choose **Open** in the completion notification to open the file in the app associated with `.docx`.
+5. Choose **Open** in the completion notification. The app associated with `.docx` opens the file.
 
 ![DOCX export options](./resources/readme-docx-export-options.png)
 
-Equations become native Word equations. Marp documents are exported as regular documents, not slides. DOCX export requires a trusted workspace and Microsoft Edge or Google Chrome, like PDF export.
+Equations become native Word equations. Marp exports as a regular document.\
+DOCX and PDF share the same requirements. Both need a trusted workspace. Both need Microsoft Edge or Google Chrome.
 
 ![Page 1 of the generated DOCX, rendered by LibreOffice Writer](./resources/readme-docx-output.png)
 
@@ -375,30 +495,38 @@ Equations become native Word equations. Marp documents are exported as regular d
 You can export a `.md` or `.markdown` file directly from the VS Code Explorer:
 
 1. Right-click the Markdown file in the Explorer.
-2. Select **Markdown Easy Visual Editor: Export PDF**, **Markdown Easy Visual Editor: Export HTML**, or **Markdown Easy Visual Editor: Export DOCX**.
+2. Select the command for your format:
+   - **Markdown Easy Visual Editor: Export PDF**
+   - **Markdown Easy Visual Editor: Export HTML**
+   - **Markdown Easy Visual Editor: Export DOCX**
 
-If the file is not already open in Markdown Easy Visual Editor, the extension opens it automatically, waits for the editor and preview to initialize, and then starts the export. Explorer exports use exactly the same Markdown conversion, preview rendering, Mermaid rendering, CSS, and export pipeline as the buttons in the **Export** tab. The entry point therefore does not change the generated PDF, HTML, or DOCX output.
+The extension opens the file if needed. Export waits for the editor and preview.\
+Explorer and the **Export** tab generate the same PDF, HTML, and DOCX output.
 
-By default, the exported file is saved beside the source Markdown file as `<name>.pdf`, `<name>.html`, or `<name>.docx`, using the same default export options as the editor UI.
+The export uses the same defaults as the editor UI. It saves beside the source Markdown file by default. Output names are `<name>.pdf`, `<name>.html`, and `<name>.docx`.
 
 ## Settings
 
-Open the editor's **Settings** tab for image save paths, separate editor/preview fonts, and Mermaid font size. Mermaid font size is shared by the preview and HTML/PDF/DOCX exports. For all settings, open VS Code Settings and search for **Markdown Easy Visual Editor**.
+Use the editor's **Settings** tab for the image path. You can set separate editor and preview fonts.\
+Mermaid font size is shared by preview, HTML, PDF, and DOCX.\
+For all options, search VS Code settings for:
+
+**Markdown Easy Visual Editor**
 
 ![Editor settings](./resources/readme-settings.png)
 
 | Setting | Purpose | Default |
 | --- | --- | --- |
-| **Language** | Choose the editor language or follow the VS Code display language. | Auto |
-| **Editor: Theme** | Choose the light or dark editor theme. | Dark |
-| **Images: Directory** | Choose where locally saved images are stored. `${documentBasename}` uses the current Markdown file name. | `assets/${documentBasename}` |
-| **Images: Maximum Paste Size (MB)** | Set the maximum size of each pasted image. | `100` |
-| **Remote Images: Enabled** | Allow images referenced by remote URLs to appear in the preview. | Enabled |
-| **Links: Update On File Move** | Ask, always, or never update relative Markdown links when files or folders are moved or renamed. | Ask |
-| **Mermaid: Theme** | Choose the Mermaid preview theme. | Auto |
-| **Mermaid: Font Size** | Set one font size for Mermaid diagrams in the preview and HTML/PDF/DOCX output. | `16` px |
-| **PDF: Browser Path** | Specify an Edge or Chrome executable when automatic detection does not work. | Automatic detection |
-| **Preview: Heading Numbering** | Number headings from H1 or from H2 in the preview, print preview, and PDF/HTML exports. Also available on the **View** tab. | Off |
+| **Language** | Editor language or VS Code language | Auto |
+| **Editor: Theme** | Light or dark theme | Dark |
+| **Images: Directory** | Local image folder<br>`${documentBasename}`: file name stem | `assets/${documentBasename}` |
+| **Images:&nbsp;Maximum Paste&nbsp;Size&nbsp;(MB)** | Size limit per pasted image | `100` |
+| **Remote&nbsp;Images: Enabled** | Show remote images in preview | Enabled |
+| **Links:&nbsp;Update On&nbsp;File&nbsp;Move** | Relative links on move or rename<br>Ask, always, or never | Ask |
+| **Mermaid: Theme** | Preview theme for Mermaid | Auto |
+| **Mermaid: Font Size** | Shared size for preview<br>and HTML, PDF, DOCX | `16` px |
+| **PDF:&nbsp;Browser Path** | Edge or Chrome path<br>when auto-detect fails | Automatic detection |
+| **Preview:&nbsp;Heading Numbering** | Number from H1 or H2<br>Preview, print preview, PDF, HTML<br>Also on the **View** tab | Off |
 
 ## Keyboard shortcuts
 
@@ -406,10 +534,10 @@ Open the editor's **Settings** tab for image save paths, separate editor/preview
 | --- | --- |
 | `Ctrl+F` / `Cmd+F` | Open search and replace. |
 | `Ctrl+G` | Go to a line number. |
-| `Ctrl+V` / `Cmd+V` | Paste text, or save and insert an image when the clipboard contains one. |
-| `Alt+Enter` | Insert a line break inside a table cell. |
-| `Ctrl+wheel` / `Cmd+wheel` | Zoom the editor and preview. |
-| `Ctrl+click` / `Cmd+click` on a link in the source editor | Open the link target, the same way as clicking it in the preview. Hover over the link to see the target. |
+| `Ctrl+V` / `Cmd+V` | Paste text.<br>Clipboard images: save and insert. |
+| `Alt+Enter` | Line break in a table cell. |
+| `Ctrl+wheel` / `Cmd+wheel` | Zoom editor and preview. |
+| `Ctrl+click` / `Cmd+click` | Open source links as in preview.<br>Hover to see the target. |
 
 ![Search and replace in the editor](./resources/readme-search-replace-clean.png)
 
@@ -417,11 +545,13 @@ Open the editor's **Settings** tab for image save paths, separate editor/preview
 
 ### PDF export is unavailable
 
-Trust the current workspace, then try **Export > Print preview** again. If Edge and Chrome cannot be found, set **PDF: Browser Path** to the executable path of either browser.
+Trust the current workspace. Try **Export > Print preview** again.\
+If neither browser is found, set **PDF: Browser Path**. Use the Edge or Chrome executable path.
 
 ### The PDF contains missing images or links
 
-Run **Export > Preflight check** and confirm that every relative image and link points to a file that exists next to the Markdown document.
+Run **Export > Preflight check**. Check each relative image and link.\
+Targets must exist beside the Markdown document.
 
 ## License
 

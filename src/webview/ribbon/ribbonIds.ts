@@ -101,6 +101,7 @@ export type RibbonItemId =
     | "outline"
     | "scrollSync"
     | "imageResize"
+    | "mermaidDrawioButton"
     | "headingNumbering"
     | "editorTheme"
     | "openPrintSettings"

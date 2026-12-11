@@ -48,6 +48,8 @@ export const GLOBAL_CONFIGURATION_KEYS = {
     outlineVisible: 'editor.outlineVisible',
     scrollSyncEnabled: 'editor.scrollSyncEnabled',
     previewImageResizeControlsVisible: 'preview.imageResizeControlsVisible',
+    /** プレビューのMermaid図に「draw.ioに変換」ボタンを表示するか。既定はtrue。旧globalStateの値はないため移行しない。 */
+    previewMermaidDrawioButtonVisible: 'preview.mermaidDrawioButtonVisible',
     /** 見出しの自動番号付け。`off` / `h1` / `h2`。旧globalStateの値はないため移行しない。 */
     headingNumbering: 'preview.headingNumbering',
     editorFontFamily: 'fonts.editorFamily',

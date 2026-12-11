@@ -110,10 +110,10 @@ describe("heading numbering CSS sent to the export engine", () => {
 });
 
 describe("heading numbering on the View tab", () => {
-  it("places the selector in the preview group after image resize", () => {
+  it("places the selector in the preview group after the preview control toggles", () => {
     const viewTab = RIBBON_LAYOUT.tabs.find((tab) => tab.id === "view");
     const group = viewTab?.groups.find((item) => item.id === "preview");
-    expect(group?.itemIds).toEqual(["imageResize", "headingNumbering"]);
+    expect(group?.itemIds).toEqual(["imageResize", "mermaidDrawioButton", "headingNumbering"]);
   });
 
   it("offers the same choices as the setting, in every language", () => {

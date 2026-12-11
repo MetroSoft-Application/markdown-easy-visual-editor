@@ -121,6 +121,8 @@
         "textColor": "テキスト色",
         "imageResize": "画像リサイズ",
         "imageResizeControls": "プレビュー画像のリサイズ操作を表示または非表示にします",
+        "mermaidDrawioButton": "draw.io変換ボタン",
+        "mermaidDrawioButtonControls": "プレビューのMermaid図に「draw.ioに変換」ボタンを表示または非表示にします",
         "headingNumbering": "見出し番号",
         "headingNumberingTitle": "原文を変えずに、プレビューと PDF / HTML 出力の見出しへ番号を付けます",
         "headingNumberingOff": "なし",
@@ -672,7 +674,11 @@
         "documentConversionCancelled": "変換中に文書が変更されたため、変換を中止しました。",
         "documentConverted": "文書を変換しました。",
         "documentConvertedUnverified": "文書を変換しました。描画で確かめられなかったため、プレビューが変わる可能性があります（{detail}）。",
-        "documentConvertedMarp": "文書を変換しました。変換後の記法ではMarpのスライド表示を使えないため、通常のプレビューで表示します。"
+        "documentConvertedMarp": "文書を変換しました。変換後の記法ではMarpのスライド表示を使えないため、通常のプレビューで表示します。",
+        "mermaidDrawioConverted": "Mermaid図をdraw.ioの図に変換しました。",
+        "mermaidDrawioFailed": "draw.ioに変換できませんでした: {detail}",
+        "mermaidDrawioSourceNotFound": "変換元のMermaidブロックを本文で特定できないため、変換しませんでした。",
+        "mermaidDrawioNotReplaced": "変換した図を {path} に保存しましたが、元のMermaidブロックが変更されたため置き換えませんでした。"
       },
       "errors": {
         "ackMismatch": "ACK適用結果が保留操作の結果と一致しません。",
@@ -699,7 +705,10 @@
         "important": "重要",
         "warning": "警告",
         "caution": "注意"
-      }
+      },
+      "mermaidToDrawio": "draw.ioに変換",
+      "mermaidToDrawioTitle": "このMermaid図をdraw.ioで編集できる .drawio.svg に変換し、図へのリンクに置き換えます",
+      "mermaidToDrawioBusy": "draw.ioに変換中..."
     },
     "diagnostics": {
       "unclosedFence": "コードフェンス（{marker}）が閉じられていません。",
@@ -752,7 +761,8 @@
       "linkUpdateNever": "更新しない",
       "linkUpdateFailed": "リンクを更新できませんでした: {detail}",
       "goToLinePrompt": "移動先の行番号を入力してください (1 - {lineCount})",
-      "goToLineInvalid": "1 以上の行番号を数字で入力してください。"
+      "goToLineInvalid": "1 以上の行番号を数字で入力してください。",
+      "drawioConverterUnavailable": "Draw.io Integration拡張機能にdraw.io本体が見つからないため、変換できません。"
     },
     "editor": {
       "placeholder": "Markdownを入力...",
@@ -890,6 +900,8 @@
         "textColor": "Text color",
         "imageResize": "Image resize",
         "imageResizeControls": "Show or hide image resize controls in the preview",
+        "mermaidDrawioButton": "draw.io button",
+        "mermaidDrawioButtonControls": "Show or hide the Convert to draw.io button on Mermaid diagrams in the preview",
         "headingNumbering": "Heading numbers",
         "headingNumberingTitle": "Number headings in the preview and PDF/HTML exports without changing the source",
         "headingNumberingOff": "None",
@@ -1441,7 +1453,11 @@
         "documentConversionCancelled": "The conversion was cancelled because the document changed.",
         "documentConverted": "The document was converted.",
         "documentConvertedUnverified": "The document was converted. The preview may change because it could not be verified by rendering ({detail}).",
-        "documentConvertedMarp": "The document was converted. Marp slides are not available in the target syntax, so the normal preview is shown."
+        "documentConvertedMarp": "The document was converted. Marp slides are not available in the target syntax, so the normal preview is shown.",
+        "mermaidDrawioConverted": "Converted the Mermaid diagram to a draw.io diagram.",
+        "mermaidDrawioFailed": "Could not convert to draw.io: {detail}",
+        "mermaidDrawioSourceNotFound": "The Mermaid block could not be found in the document, so it was not converted.",
+        "mermaidDrawioNotReplaced": "Saved the converted diagram to {path}, but the Mermaid block changed, so it was not replaced."
       },
       "errors": {
         "ackMismatch": "The ACK result does not match the pending operation result.",
@@ -1468,7 +1484,10 @@
         "important": "Important",
         "warning": "Warning",
         "caution": "Caution"
-      }
+      },
+      "mermaidToDrawio": "Convert to draw.io",
+      "mermaidToDrawioTitle": "Convert this Mermaid diagram to an editable .drawio.svg and replace it with a link to the diagram",
+      "mermaidToDrawioBusy": "Converting to draw.io..."
     },
     "diagnostics": {
       "unclosedFence": "The code fence ({marker}) is not closed.",
@@ -1521,7 +1540,8 @@
       "linkUpdateNever": "Don't update",
       "linkUpdateFailed": "Could not update links: {detail}",
       "goToLinePrompt": "Type a line number to go to (1 - {lineCount})",
-      "goToLineInvalid": "Enter a line number of 1 or greater."
+      "goToLineInvalid": "Enter a line number of 1 or greater.",
+      "drawioConverterUnavailable": "draw.io was not found in the Draw.io Integration extension, so the diagram cannot be converted."
     },
     "editor": {
       "placeholder": "Type Markdown...",
@@ -1659,6 +1679,8 @@
         "textColor": "文字颜色",
         "imageResize": "图像大小调整",
         "imageResizeControls": "显示或隐藏预览中的图像大小调整控件",
+        "mermaidDrawioButton": "draw.io 转换按钮",
+        "mermaidDrawioButtonControls": "显示或隐藏预览中 Mermaid 图上的“转换为 draw.io”按钮",
         "headingNumbering": "标题编号",
         "headingNumberingTitle": "不修改原文，为预览和 PDF/HTML 导出中的标题添加编号",
         "headingNumberingOff": "无",
@@ -2210,7 +2232,11 @@
         "documentConversionCancelled": "转换期间文档已更改，已取消转换。",
         "documentConverted": "文档已转换。",
         "documentConvertedUnverified": "文档已转换。由于无法通过渲染进行验证，预览可能发生变化（{detail}）。",
-        "documentConvertedMarp": "文档已转换。转换后的语法无法使用 Marp 幻灯片显示，因此改用普通预览。"
+        "documentConvertedMarp": "文档已转换。转换后的语法无法使用 Marp 幻灯片显示，因此改用普通预览。",
+        "mermaidDrawioConverted": "已将Mermaid图转换为draw.io图。",
+        "mermaidDrawioFailed": "无法转换为draw.io：{detail}",
+        "mermaidDrawioSourceNotFound": "无法在文档中找到该Mermaid块，因此未转换。",
+        "mermaidDrawioNotReplaced": "已将转换后的图保存到 {path}，但Mermaid块已更改，因此未替换。"
       },
       "errors": {
         "ackMismatch": "ACK结果与待处理操作结果不一致。",
@@ -2237,7 +2263,10 @@
         "important": "重要",
         "warning": "警告",
         "caution": "注意"
-      }
+      },
+      "mermaidToDrawio": "转换为draw.io",
+      "mermaidToDrawioTitle": "将此Mermaid图转换为可编辑的 .drawio.svg，并替换为指向该图的链接",
+      "mermaidToDrawioBusy": "正在转换为draw.io..."
     },
     "diagnostics": {
       "unclosedFence": "代码围栏（{marker}）未闭合。",
@@ -2290,7 +2319,8 @@
       "linkUpdateNever": "不更新",
       "linkUpdateFailed": "无法更新链接：{detail}",
       "goToLinePrompt": "输入要转到的行号 (1 - {lineCount})",
-      "goToLineInvalid": "请输入大于或等于 1 的行号。"
+      "goToLineInvalid": "请输入大于或等于 1 的行号。",
+      "drawioConverterUnavailable": "在Draw.io Integration扩展中找不到draw.io，因此无法转换。"
     },
     "editor": {
       "placeholder": "输入Markdown...",
@@ -2428,6 +2458,8 @@
         "textColor": "텍스트 색상",
         "imageResize": "이미지 크기 조정",
         "imageResizeControls": "미리 보기에서 이미지 크기 조정 컨트롤 표시 또는 숨기기",
+        "mermaidDrawioButton": "draw.io 변환 버튼",
+        "mermaidDrawioButtonControls": "미리 보기의 Mermaid 다이어그램에 draw.io 변환 버튼 표시 또는 숨기기",
         "headingNumbering": "제목 번호",
         "headingNumberingTitle": "원문을 변경하지 않고 미리 보기와 PDF/HTML 내보내기의 제목에 번호를 붙입니다",
         "headingNumberingOff": "없음",
@@ -2979,7 +3011,11 @@
         "documentConversionCancelled": "변환 중에 문서가 변경되어 변환을 취소했습니다.",
         "documentConverted": "문서를 변환했습니다.",
         "documentConvertedUnverified": "문서를 변환했습니다. 렌더링으로 확인하지 못해 미리보기가 바뀔 수 있습니다({detail}).",
-        "documentConvertedMarp": "문서를 변환했습니다. 변환 후 구문에서는 Marp 슬라이드 표시를 사용할 수 없어 일반 미리보기로 표시합니다."
+        "documentConvertedMarp": "문서를 변환했습니다. 변환 후 구문에서는 Marp 슬라이드 표시를 사용할 수 없어 일반 미리보기로 표시합니다.",
+        "mermaidDrawioConverted": "Mermaid 다이어그램을 draw.io 다이어그램으로 변환했습니다.",
+        "mermaidDrawioFailed": "draw.io로 변환할 수 없습니다: {detail}",
+        "mermaidDrawioSourceNotFound": "문서에서 Mermaid 블록을 찾을 수 없어 변환하지 않았습니다.",
+        "mermaidDrawioNotReplaced": "변환한 다이어그램을 {path}에 저장했지만 Mermaid 블록이 변경되어 바꾸지 않았습니다."
       },
       "errors": {
         "ackMismatch": "ACK 결과가 보류 작업 결과와 일치하지 않습니다.",
@@ -3006,7 +3042,10 @@
         "important": "중요",
         "warning": "경고",
         "caution": "주의"
-      }
+      },
+      "mermaidToDrawio": "draw.io로 변환",
+      "mermaidToDrawioTitle": "이 Mermaid 다이어그램을 편집 가능한 .drawio.svg로 변환하고 다이어그램 링크로 바꿉니다",
+      "mermaidToDrawioBusy": "draw.io로 변환 중..."
     },
     "diagnostics": {
       "unclosedFence": "코드 펜스({marker})가 닫히지 않았습니다.",
@@ -3059,7 +3098,8 @@
       "linkUpdateNever": "업데이트 안 함",
       "linkUpdateFailed": "링크를 업데이트할 수 없습니다: {detail}",
       "goToLinePrompt": "이동할 줄 번호를 입력하세요 (1 - {lineCount})",
-      "goToLineInvalid": "1 이상의 줄 번호를 입력하세요."
+      "goToLineInvalid": "1 이상의 줄 번호를 입력하세요.",
+      "drawioConverterUnavailable": "Draw.io Integration 확장에서 draw.io를 찾을 수 없어 변환할 수 없습니다."
     },
     "editor": {
       "placeholder": "Markdown 입력...",
@@ -3197,6 +3237,8 @@
         "textColor": "Couleur du texte",
         "imageResize": "Redimensionnement de l’image",
         "imageResizeControls": "Afficher ou masquer les commandes de redimensionnement des images dans l’aperçu",
+        "mermaidDrawioButton": "Bouton draw.io",
+        "mermaidDrawioButtonControls": "Afficher ou masquer le bouton de conversion en draw.io sur les diagrammes Mermaid de l’aperçu",
         "headingNumbering": "Numéros de titre",
         "headingNumberingTitle": "Numérote les titres dans l’aperçu et les exports PDF/HTML sans modifier la source",
         "headingNumberingOff": "Aucun",
@@ -3748,7 +3790,11 @@
         "documentConversionCancelled": "La conversion a été annulée, car le document a changé.",
         "documentConverted": "Le document a été converti.",
         "documentConvertedUnverified": "Le document a été converti. L’aperçu peut changer, car le rendu n’a pas pu être vérifié ({detail}).",
-        "documentConvertedMarp": "Le document a été converti. Les diapositives Marp ne sont pas disponibles dans la syntaxe cible ; l’aperçu normal est affiché."
+        "documentConvertedMarp": "Le document a été converti. Les diapositives Marp ne sont pas disponibles dans la syntaxe cible ; l’aperçu normal est affiché.",
+        "mermaidDrawioConverted": "Diagramme Mermaid converti en diagramme draw.io.",
+        "mermaidDrawioFailed": "Impossible de convertir en draw.io : {detail}",
+        "mermaidDrawioSourceNotFound": "Le bloc Mermaid est introuvable dans le document ; il n’a pas été converti.",
+        "mermaidDrawioNotReplaced": "Le diagramme converti a été enregistré dans {path}, mais le bloc Mermaid a changé ; il n’a pas été remplacé."
       },
       "errors": {
         "ackMismatch": "L'accusé de réception ne correspond pas à l'opération en attente.",
@@ -3775,7 +3821,10 @@
         "important": "Important",
         "warning": "Avertissement",
         "caution": "Attention"
-      }
+      },
+      "mermaidToDrawio": "Convertir en draw.io",
+      "mermaidToDrawioTitle": "Convertir ce diagramme Mermaid en .drawio.svg modifiable et le remplacer par un lien vers le diagramme",
+      "mermaidToDrawioBusy": "Conversion en draw.io..."
     },
     "diagnostics": {
       "unclosedFence": "Le bloc de code {marker} n'est pas fermé.",
@@ -3828,7 +3877,8 @@
       "linkUpdateNever": "Ne pas mettre à jour",
       "linkUpdateFailed": "Impossible de mettre à jour les liens : {detail}",
       "goToLinePrompt": "Saisissez le numéro de ligne à atteindre (1 - {lineCount})",
-      "goToLineInvalid": "Saisissez un numéro de ligne supérieur ou égal à 1."
+      "goToLineInvalid": "Saisissez un numéro de ligne supérieur ou égal à 1.",
+      "drawioConverterUnavailable": "draw.io est introuvable dans l’extension Draw.io Integration ; la conversion est impossible."
     },
     "editor": {
       "placeholder": "Saisissez du Markdown...",
@@ -3966,6 +4016,8 @@
         "textColor": "Textfarbe",
         "imageResize": "Bildgröße ändern",
         "imageResizeControls": "Steuerelemente zum Ändern der Bildgröße in der Vorschau ein- oder ausblenden",
+        "mermaidDrawioButton": "draw.io-Schaltfläche",
+        "mermaidDrawioButtonControls": "Schaltfläche zum Umwandeln in draw.io auf Mermaid-Diagrammen in der Vorschau ein- oder ausblenden",
         "headingNumbering": "Überschriftennummern",
         "headingNumberingTitle": "Nummeriert Überschriften in der Vorschau und in PDF-/HTML-Exporten, ohne die Quelle zu ändern",
         "headingNumberingOff": "Keine",
@@ -4517,7 +4569,11 @@
         "documentConversionCancelled": "Die Konvertierung wurde abgebrochen, weil sich das Dokument geändert hat.",
         "documentConverted": "Das Dokument wurde konvertiert.",
         "documentConvertedUnverified": "Das Dokument wurde konvertiert. Die Vorschau kann sich ändern, weil sie nicht per Rendering geprüft werden konnte ({detail}).",
-        "documentConvertedMarp": "Das Dokument wurde konvertiert. Marp-Folien sind in der Zielsyntax nicht verfügbar, daher wird die normale Vorschau angezeigt."
+        "documentConvertedMarp": "Das Dokument wurde konvertiert. Marp-Folien sind in der Zielsyntax nicht verfügbar, daher wird die normale Vorschau angezeigt.",
+        "mermaidDrawioConverted": "Mermaid-Diagramm in ein draw.io-Diagramm umgewandelt.",
+        "mermaidDrawioFailed": "Umwandlung in draw.io nicht möglich: {detail}",
+        "mermaidDrawioSourceNotFound": "Der Mermaid-Block wurde im Dokument nicht gefunden und daher nicht umgewandelt.",
+        "mermaidDrawioNotReplaced": "Das umgewandelte Diagramm wurde unter {path} gespeichert, der Mermaid-Block wurde aber geändert und daher nicht ersetzt."
       },
       "errors": {
         "ackMismatch": "Die Bestätigung stimmt nicht mit dem ausstehenden Vorgang überein.",
@@ -4544,7 +4600,10 @@
         "important": "Wichtig",
         "warning": "Warnung",
         "caution": "Achtung"
-      }
+      },
+      "mermaidToDrawio": "In draw.io umwandeln",
+      "mermaidToDrawioTitle": "Dieses Mermaid-Diagramm in eine bearbeitbare .drawio.svg umwandeln und durch einen Link auf das Diagramm ersetzen",
+      "mermaidToDrawioBusy": "Wird in draw.io umgewandelt..."
     },
     "diagnostics": {
       "unclosedFence": "Der Codeblock {marker} ist nicht geschlossen.",
@@ -4597,7 +4656,8 @@
       "linkUpdateNever": "Nicht aktualisieren",
       "linkUpdateFailed": "Links konnten nicht aktualisiert werden: {detail}",
       "goToLinePrompt": "Zeilennummer eingeben, zu der gewechselt werden soll (1 - {lineCount})",
-      "goToLineInvalid": "Geben Sie eine Zeilennummer ab 1 ein."
+      "goToLineInvalid": "Geben Sie eine Zeilennummer ab 1 ein.",
+      "drawioConverterUnavailable": "draw.io wurde in der Erweiterung Draw.io Integration nicht gefunden. Die Umwandlung ist nicht möglich."
     },
     "editor": {
       "placeholder": "Markdown eingeben...",
@@ -4735,6 +4795,8 @@
         "textColor": "Color del texto",
         "imageResize": "Cambiar tamaño de imagen",
         "imageResizeControls": "Mostrar u ocultar los controles para cambiar el tamaño de las imágenes en la vista previa",
+        "mermaidDrawioButton": "Botón de draw.io",
+        "mermaidDrawioButtonControls": "Mostrar u ocultar el botón para convertir a draw.io en los diagramas Mermaid de la vista previa",
         "headingNumbering": "Numeración de títulos",
         "headingNumberingTitle": "Numera los títulos en la vista previa y en las exportaciones PDF/HTML sin cambiar el origen",
         "headingNumberingOff": "Ninguna",
@@ -5286,7 +5348,11 @@
         "documentConversionCancelled": "La conversión se canceló porque el documento cambió.",
         "documentConverted": "El documento se convirtió.",
         "documentConvertedUnverified": "El documento se convirtió. La vista previa puede cambiar porque no se pudo verificar mediante el renderizado ({detail}).",
-        "documentConvertedMarp": "El documento se convirtió. Las diapositivas de Marp no están disponibles en la sintaxis de destino, por lo que se muestra la vista previa normal."
+        "documentConvertedMarp": "El documento se convirtió. Las diapositivas de Marp no están disponibles en la sintaxis de destino, por lo que se muestra la vista previa normal.",
+        "mermaidDrawioConverted": "Diagrama Mermaid convertido en diagrama de draw.io.",
+        "mermaidDrawioFailed": "No se pudo convertir a draw.io: {detail}",
+        "mermaidDrawioSourceNotFound": "No se encontró el bloque Mermaid en el documento, así que no se convirtió.",
+        "mermaidDrawioNotReplaced": "El diagrama convertido se guardó en {path}, pero el bloque Mermaid cambió, así que no se sustituyó."
       },
       "errors": {
         "ackMismatch": "La confirmación no coincide con la operación pendiente.",
@@ -5313,7 +5379,10 @@
         "important": "Importante",
         "warning": "Advertencia",
         "caution": "Precaución"
-      }
+      },
+      "mermaidToDrawio": "Convertir a draw.io",
+      "mermaidToDrawioTitle": "Convertir este diagrama Mermaid en un .drawio.svg editable y sustituirlo por un enlace al diagrama",
+      "mermaidToDrawioBusy": "Convirtiendo a draw.io..."
     },
     "diagnostics": {
       "unclosedFence": "El bloque de código {marker} no está cerrado.",
@@ -5366,7 +5435,8 @@
       "linkUpdateNever": "No actualizar",
       "linkUpdateFailed": "No se pudieron actualizar los vínculos: {detail}",
       "goToLinePrompt": "Escriba el número de línea al que ir (1 - {lineCount})",
-      "goToLineInvalid": "Escriba un número de línea igual o mayor que 1."
+      "goToLineInvalid": "Escriba un número de línea igual o mayor que 1.",
+      "drawioConverterUnavailable": "No se encontró draw.io en la extensión Draw.io Integration, así que no se puede convertir."
     },
     "editor": {
       "placeholder": "Escribe Markdown...",

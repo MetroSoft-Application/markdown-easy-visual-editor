@@ -21,6 +21,7 @@ import "./table-editor/tableEditorOverlay.css";
 import { getMessages } from "../shared/messages";
 import { installEditorThemeController } from "./editor/editorThemeController";
 import { installPreviewImageResizeControls } from "./preview/previewImageResizeControls";
+import { installPreviewMermaidDrawioButton } from "./preview/previewMermaidDrawioButton";
 import { installPreviewHeadingNumbering } from "./preview/previewHeadingNumbering";
 import { installPreviewImageContextMenu } from "./preview/previewImageContextMenu";
 import { installPreviewImageClipboardPaste } from "./preview/previewImageClipboardPaste";
@@ -144,6 +145,7 @@ if (!root) throw new Error(getMessages("en").internal.rootNotFound);
 root.addEventListener("click", handleLineNumberClick);
 installEditorThemeController();
 installPreviewImageResizeControls();
+installPreviewMermaidDrawioButton();
 // Appのマウント前に購読し、最初のinitメッセージの設定を取りこぼさないようにする。
 installPreviewHeadingNumbering();
 installPreviewImageContextMenu();

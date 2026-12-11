@@ -145,6 +145,42 @@ interface Props {
    * 初期Markdown表示後にMermaid描画を遅延するかを指定する。
    */
   deferMermaid?: boolean;
+
+  /**
+   * Mermaid図の「draw.ioに変換」ボタンが押されたことを親へ通知する。
+   * 指定した場合だけ、対話用プレビュー（deferMermaid）の描画済み・エラーの図にボタンを置く。
+   * 出力用ステージには渡さないため、HTML/PDF/DOCXにボタンは含まれない。
+   * @param request - 図のソースと、同じソースの図の中での出現順（0始まり）と総数。
+   */
+  onConvertMermaidToDrawio?: (request: MermaidDrawioRequest) => void;
+
+  /**
+   * 変換中の図を示すキー（mermaidDrawioKey）の集合。該当する図のボタンを無効にして処理中の表示にする。
+   */
+  mermaidDrawioBusyKeys?: ReadonlySet<string>;
+}
+
+/**
+ * 「draw.ioに変換」ボタンから親へ渡す、変換対象の図の識別情報。
+ * プレビューの図には本文の位置がないため、同じソースの図の中での出現順で本文のコードフェンスと対応付ける。
+ */
+export interface MermaidDrawioRequest {
+  /** 図のMermaidソース（data-mermaid-source を復号したもの）。 */
+  source: string;
+  /** 同じソースを持つ図の中での出現順（0始まり）。 */
+  occurrence: number;
+  /** プレビュー内で同じソースを持つ図の総数。本文のフェンス数と一致しない場合、親は取り違えを避けて変換しない。 */
+  count: number;
+}
+
+/**
+ * 変換中の図を識別するキーを作る。親とプレビューで同じ規則を使う。
+ * @param source - 図のMermaidソース。
+ * @param occurrence - 同じソースの図の中での出現順。
+ * @returns 変換中の図の集合で使うキー。
+ */
+export function mermaidDrawioKey(source: string, occurrence: number): string {
+  return `${occurrence}\0${source}`;
 }
 
 /**
@@ -165,6 +201,8 @@ function RenderedMarkdownView({
   onRendered,
   onMermaidRendered,
   deferMermaid = false,
+  onConvertMermaidToDrawio,
+  mermaidDrawioBusyKeys,
 }: Props & {
   /**
    * 表示または出力するHTML本文。
@@ -213,6 +251,54 @@ function RenderedMarkdownView({
   const onImageAlignRef = useRef(onImageAlign);
   onRenderedRef.current = onRendered;
   onMermaidRenderedRef.current = onMermaidRendered;
+  /**
+   * 「draw.ioに変換」ボタンの通知先と状態。描画ループは非同期に完了するため、最新値をrefで参照する。
+   */
+  const onConvertMermaidToDrawioRef = useRef(onConvertMermaidToDrawio);
+  onConvertMermaidToDrawioRef.current = onConvertMermaidToDrawio;
+  const mermaidDrawioEnabled =
+    deferMermaid && onConvertMermaidToDrawio !== undefined;
+  const mermaidDrawioStateRef = useRef({
+    enabled: mermaidDrawioEnabled,
+    busyKeys: mermaidDrawioBusyKeys,
+    language: settings.language,
+  });
+  mermaidDrawioStateRef.current = {
+    enabled: mermaidDrawioEnabled,
+    busyKeys: mermaidDrawioBusyKeys,
+    language: settings.language,
+  };
+  /**
+   * 現在の状態でプレビュー内の「draw.ioに変換」ボタンをそろえる。描画の完了時と状態の変更時に呼ぶ。
+   */
+  const syncDrawioButtons = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const { enabled, busyKeys, language } = mermaidDrawioStateRef.current;
+    const renderer = getMessages(language).renderer;
+    syncMermaidDrawioButtons(root, enabled, busyKeys, {
+      idle: renderer.mermaidToDrawio,
+      busy: renderer.mermaidToDrawioBusy,
+      title: renderer.mermaidToDrawioTitle,
+    });
+  }, []);
+  const syncDrawioButtonsRef = useRef(syncDrawioButtons);
+  syncDrawioButtonsRef.current = syncDrawioButtons;
+  useEffect(
+    /**
+     * ボタンの有効・無効、変換中の図、表示言語が変わったときにボタンをそろえる。
+     */
+    () => {
+      syncDrawioButtons();
+    },
+    [
+      syncDrawioButtons,
+      mermaidDrawioEnabled,
+      mermaidDrawioBusyKeys,
+      settings.language,
+      html,
+    ],
+  );
   onImageResizeRef.current = onImageResize;
   onImageResetRef.current = onImageReset;
   onImageAlignRef.current = onImageAlign;
@@ -704,6 +790,8 @@ function RenderedMarkdownView({
             },
           ),
         );
+        // 描画で子要素を置き換えた図へ「draw.ioに変換」ボタンを戻す。
+        if (!cancelled) syncDrawioButtonsRef.current();
         notifyRendered();
         return allNodes.some(
           /**
@@ -1022,6 +1110,8 @@ function RenderedMarkdownView({
   function onDoubleClick(event: React.MouseEvent<HTMLDivElement>): void {
     // ダブルクリックされた要素からMermaidまたは数式の編集対象を特定して通知する。
     const target = event.target as HTMLElement;
+    // 「draw.ioに変換」ボタンの連打をInspectorを開く操作として扱わない。
+    if (target.closest("button[data-mermaid-drawio]")) return;
     const mermaidNode = target.closest<HTMLElement>("[data-mermaid-source]");
     if (mermaidNode) {
       onInspect?.({
@@ -1047,6 +1137,20 @@ function RenderedMarkdownView({
   function onClick(event: React.MouseEvent<HTMLDivElement>): void {
     // コードコピーと内部・外部リンクのクリックをプレビュー内で処理する。
     const target = event.target as HTMLElement;
+    const drawioButton = target.closest<HTMLButtonElement>(
+      "button[data-mermaid-drawio]",
+    );
+    if (drawioButton) {
+      // 図の拡大・リンク・図内の操作へ伝えず、変換中（disabled）の再押下も無視する。
+      event.preventDefault();
+      event.stopPropagation();
+      const root = rootRef.current;
+      const node = drawioButton.closest<HTMLElement>(".mermaid");
+      if (drawioButton.disabled || !root || !node) return;
+      const request = mermaidDrawioRequestFor(root, node);
+      if (request) onConvertMermaidToDrawioRef.current?.(request);
+      return;
+    }
     const copy = target.closest<HTMLButtonElement>("[data-copy-code]");
     if (copy) {
       const code =
@@ -1868,6 +1972,113 @@ function syncRenderedBlockAttributes(current: Element, next: Element): void {
   preservedRuntimeAttributes.forEach(([name, value]) =>
     current.setAttribute(name, value),
   );
+}
+
+/**
+ * 「draw.ioに変換」ボタンの状態を、プレビュー内のすべてのMermaid図にそろえる。
+ * 描画済み（ready）またはエラー（error）の図にだけボタンを置く。描画中の図は applyMermaid が子要素を置き換えるため、
+ * 描画の完了後にこの関数を呼び直してボタンを戻す。無効（enabled=false）の場合は既存のボタンを取り除く。
+ * ボタンは図の要素の直下に置き、図の再利用（reuseCompletedMermaidNodes）でも一緒に保持される。
+ * 描画のまとまりごと・本文の更新ごとに呼ばれるため、無効のときは図ごとの走査をせず、
+ * 変換中の図がないときはソースの復号（出現順のキーの計算）を省いて、図の多い文書での負荷を抑える。
+ * @param root - プレビューのルート要素。
+ * @param enabled - ボタンを表示するか（対話用プレビューで、親が変換を受け付ける場合だけ真）。
+ * @param busyKeys - 変換中の図のキー（mermaidDrawioKey）。該当するボタンを無効にする。
+ * @param labels - ボタンの通常・処理中のラベルとツールチップ。
+ */
+function syncMermaidDrawioButtons(
+  root: HTMLElement,
+  enabled: boolean,
+  busyKeys: ReadonlySet<string> | undefined,
+  labels: { idle: string; busy: string; title: string },
+): void {
+  if (!enabled) {
+    root
+      .querySelectorAll(".mermaid > button.mermaid-drawio-button")
+      .forEach(
+        /**
+         * 無効になった後に残っているボタンを取り除く。
+         * @param button - 取り除くボタン。
+         */
+        (button) => button.remove(),
+      );
+    return;
+  }
+  const anyBusy = (busyKeys?.size ?? 0) > 0;
+  const occurrences = new Map<string, number>();
+  root.querySelectorAll<HTMLElement>(".mermaid").forEach(
+    /**
+     * 図ごとに出現順を数え、ボタンの有無と状態を更新する。
+     * @param node - Mermaid図の要素。
+     */
+    (node) => {
+      const encoded = node.dataset.mermaidSource ?? "";
+      const occurrence = occurrences.get(encoded) ?? 0;
+      occurrences.set(encoded, occurrence + 1);
+      let button = node.querySelector<HTMLButtonElement>(
+        ":scope > button.mermaid-drawio-button",
+      );
+      const completed =
+        node.dataset.mermaidStatus === "ready" ||
+        node.dataset.mermaidStatus === "error";
+      if (!completed) {
+        button?.remove();
+        return;
+      }
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "mermaid-drawio-button";
+        button.dataset.mermaidDrawio = "true";
+        node.append(button);
+      }
+      const busy =
+        anyBusy &&
+        (busyKeys?.has(
+          mermaidDrawioKey(decodeURIComponent(encoded), occurrence),
+        ) ??
+          false);
+      const label = busy ? labels.busy : labels.idle;
+      // 同じ値の書き込みでも属性の変更として扱われるため、値が変わるときだけ書く。
+      if (button.textContent !== label) button.textContent = label;
+      if (button.title !== labels.title) button.title = labels.title;
+      if (button.disabled !== busy) button.disabled = busy;
+      if (busy !== button.hasAttribute("aria-busy")) {
+        if (busy) button.setAttribute("aria-busy", "true");
+        else button.removeAttribute("aria-busy");
+      }
+    },
+  );
+}
+
+/**
+ * 押された「draw.ioに変換」ボタンから、変換対象の図のソース・出現順・同じソースの図の総数を求める。
+ * @param root - プレビューのルート要素。
+ * @param node - ボタンを含むMermaid図の要素。
+ * @returns 親へ渡す変換要求。図の要素がルート内に見つからない場合は undefined。
+ */
+function mermaidDrawioRequestFor(
+  root: HTMLElement,
+  node: HTMLElement,
+): MermaidDrawioRequest | undefined {
+  const encoded = node.dataset.mermaidSource ?? "";
+  const sameSource = Array.from(
+    root.querySelectorAll<HTMLElement>(".mermaid"),
+  ).filter(
+    /**
+     * 同じソースを持つ図だけを残す。
+     * @param candidate - プレビュー内のMermaid図。
+     * @returns 同じソースならtrue。
+     */
+    (candidate) => (candidate.dataset.mermaidSource ?? "") === encoded,
+  );
+  const occurrence = sameSource.indexOf(node);
+  if (occurrence < 0) return undefined;
+  return {
+    source: decodeURIComponent(encoded),
+    occurrence,
+    count: sameSource.length,
+  };
 }
 
 /**

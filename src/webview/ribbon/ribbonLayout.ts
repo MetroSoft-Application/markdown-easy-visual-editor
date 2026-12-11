@@ -122,7 +122,7 @@ export const RIBBON_LAYOUT: RibbonLayoutDefinition = {
                 },
                 {
                     id: "preview",
-                    itemIds: ["imageResize", "headingNumbering"],
+                    itemIds: ["imageResize", "mermaidDrawioButton", "headingNumbering"],
                 },
                 {
                     id: "theme",

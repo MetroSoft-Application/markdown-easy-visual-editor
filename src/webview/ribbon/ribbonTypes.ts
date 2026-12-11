@@ -296,6 +296,11 @@ export interface RibbonButtonState {
      * プレビュー内画像のサイズ操作UIが表示された場合にtrue。
      */
     imageResizeControlsVisible: boolean;
+
+    /**
+     * プレビューのMermaid図に「draw.ioに変換」ボタンを表示する設定の場合にtrue。
+     */
+    mermaidDrawioButtonVisible: boolean;
 }
 
 /**

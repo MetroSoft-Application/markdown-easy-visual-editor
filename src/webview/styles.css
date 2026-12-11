@@ -1523,6 +1523,74 @@ body.mve-dragging-outline .outline-panel nav .outline-item {
     white-space: pre-wrap;
 }
 
+/*
+ * @style .diagram-block.mermaid > .mermaid-drawio-button
+ * 対話用プレビューのMermaid図の右上に重ねる「draw.ioに変換」ボタン。
+ * 図の閲覧を妨げないよう、図にポインターを重ねたとき、またはキーボードでフォーカスしたときだけ表示する。
+ * 変換中（disabled・aria-busy）は表示したままにして処理中であることを示す。
+ * 図より目立たないよう、画像リサイズの配置ボタン（.mve-image-align-button）と同じ高さ・文字の大きさ・枠線・配色にそろえる。
+ * 色はVS Codeのボタンのテーマ変数に従い、ライト・ダーク・ハイコントラストで読める。出力用ステージには置かれない。
+ */
+
+.diagram-block.mermaid:has(> .mermaid-drawio-button) {
+    position: relative;
+}
+
+.diagram-block.mermaid > .mermaid-drawio-button {
+    position: absolute;
+    z-index: 2;
+    top: 4px;
+    right: 4px;
+    height: 20px;
+    padding: 0 5px;
+    border: 1px solid var(--mve-border);
+    border-radius: 3px;
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+    font: inherit;
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+    /* 本文を範囲選択してコピーしたときに、ボタンの文言が混ざらないようにする。 */
+    user-select: none;
+    opacity: 0;
+    transition: opacity 120ms ease-in-out;
+}
+
+.diagram-block.mermaid:hover > .mermaid-drawio-button,
+.diagram-block.mermaid > .mermaid-drawio-button:focus-visible,
+.diagram-block.mermaid > .mermaid-drawio-button:disabled {
+    opacity: 1;
+}
+
+.diagram-block.mermaid > .mermaid-drawio-button:hover:not(:disabled) {
+    background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
+}
+
+.diagram-block.mermaid > .mermaid-drawio-button:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+.diagram-block.mermaid > .mermaid-drawio-button:disabled {
+    cursor: progress;
+}
+
+/*
+ * @style html[data-mve-mermaid-drawio-button='hidden'] .mermaid-drawio-button
+ * リボンの「表示 > プレビュー」で非表示にした間だけ、変換ボタンを隠す（previewMermaidDrawioButton.ts が属性を設定する）。
+ * display:none によりポインターでもキーボードのフォーカスでも現れず、図と本文は変更しない。
+ */
+html[data-mve-mermaid-drawio-button='hidden'] .diagram-block.mermaid > .mermaid-drawio-button {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .diagram-block.mermaid > .mermaid-drawio-button {
+        transition: none;
+    }
+}
+
 .math-block {
     display: block;
     overflow-x: auto;

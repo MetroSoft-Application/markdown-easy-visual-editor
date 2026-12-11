@@ -63,7 +63,13 @@ import {
     DRAWIO_SVG_EXTENSION
 } from '../shared/drawioSvg';
 import { writeDrawioSvgExclusive } from './drawioFile';
-import { openDrawioSvgEditor } from './drawioEditor';
+import {
+    DRAWIO_EXTENSION_ID,
+    openDrawioSvgEditor,
+    readDrawioEditorOptions,
+    showDrawioExtensionMissing
+} from './drawioEditor';
+import { closeDrawioConverters, convertMermaidToDrawioSvg, resolveDrawioWebappRoot } from './drawioMermaid';
 import { normalizeSvgClipboardText } from '../shared/svgClipboard';
 import { parseGoToLineInput } from '../shared/goToLine';
 import {
@@ -461,9 +467,11 @@ export function activate(context: vscode.ExtensionContext): void {
 
 /**
  * 拡張機能終了時にMermaid/PDFブラウザー資源を解放する。
+ * draw.io変換用のコンテキストは共有ブラウザーの中にあるため、ブラウザーより先に閉じる。
  */
 export async function deactivate(): Promise<void> {
     await closePeleRenderer();
+    await closeDrawioConverters();
     await closePdfBrowser();
 }
 
@@ -536,6 +544,12 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
      * パネルごとのPDFプレビュー中断コントローラー。更新時に前の描画処理を停止する。
      */
     private readonly pdfPreviewAbortControllers = new WeakMap<vscode.WebviewPanel, AbortController>();
+
+    /**
+     * パネルごとのMermaidのdraw.io変換の中断コントローラー。パネルの破棄で中止し、変換結果を保存しない。
+     * 同じパネルの複数の変換は同じコントローラーを共有する（破棄時にまとめて止めるため）。
+     */
+    private readonly mermaidDrawioAbortControllers = new WeakMap<vscode.WebviewPanel, AbortController>();
 
     /**
      * 同じパネルのPDFプレビューを順序どおりに実行する処理列。
@@ -775,6 +789,7 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                 // パネル破棄時に登録情報・履歴・保留中の操作を文書単位で片付ける。
                 this.rejectPanelReady(key, webviewPanel);
                 this.pdfPreviewAbortControllers.get(webviewPanel)?.abort();
+                this.mermaidDrawioAbortControllers.get(webviewPanel)?.abort();
                 for (const [requestId, pending] of this.mermaidRenderControllers) {
                     if (pending.panel !== webviewPanel) continue;
                     pending.controller.abort();
@@ -1238,6 +1253,27 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                     this.post(panel, { type: 'drawioSvgCreated', requestId: message.requestId, path: relativePath });
                     return;
                 }
+                case 'convertMermaidToDrawio': {
+                    let controller = this.mermaidDrawioAbortControllers.get(panel);
+                    if (!controller || controller.signal.aborted) {
+                        controller = new AbortController();
+                        this.mermaidDrawioAbortControllers.set(panel, controller);
+                    }
+                    const relativePath = await this.convertMermaidToDrawioSvg(
+                        document, message.source, message.imageDirectory, controller.signal);
+                    if (relativePath === undefined) {
+                        // 導入案内（VS Codeの通知）は表示済み。Webviewの処理中表示を解除するため失敗を返す。
+                        // Webviewは同じ案内文をボタンの近くのトーストにも出し、押した場所で結果が分かるようにする。
+                        this.post(panel, {
+                            type: 'operationFailed',
+                            requestId: message.requestId,
+                            message: this.getMessages().host.drawioExtensionMissing
+                        });
+                        return;
+                    }
+                    this.post(panel, { type: 'mermaidDrawioConverted', requestId: message.requestId, path: relativePath });
+                    return;
+                }
                 case 'pickImage': {
                     const { paths, savedCount } = await this.pickAndSaveImages(document, message.imageDirectory);
                     this.post(panel, { type: 'imagesSaved', requestId: message.requestId, paths, savedCount });
@@ -1395,6 +1431,12 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                 case 'setPreviewImageResizeControlsVisible':
                     await this.updateGlobalConfiguration([
                         [GLOBAL_CONFIGURATION_KEYS.previewImageResizeControlsVisible, message.visible]
+                    ]);
+                    this.broadcastSettings();
+                    return;
+                case 'setPreviewMermaidDrawioButtonVisible':
+                    await this.updateGlobalConfiguration([
+                        [GLOBAL_CONFIGURATION_KEYS.previewMermaidDrawioButtonVisible, message.visible === true]
                     ]);
                     this.broadcastSettings();
                     return;
@@ -2511,12 +2553,71 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
      * @throws 未保存文書、不正な保存先、同名ファイルの存在、または書込み失敗の場合。
      */
     private async createDrawioSvg(document: vscode.TextDocument, imageDirectory: string): Promise<string> {
+        if (document.uri.scheme === 'untitled') {
+            throw new Error(this.getMessages().host.imageDocumentMustBeSaved);
+        }
+        return this.saveNewDrawioSvg(document, imageDirectory, createDrawioPlaceholderSvg());
+    }
+
+    /**
+     * プレビューのMermaid図を、Draw.io Integration拡張機能に同梱のdraw.ioで編集可能な図形へ変換し、
+     * リボンのdraw.io図と同じ規則（保存先・ファイル名・排他作成）で .drawio.svg として保存する。
+     * 変換はdraw.ioの「挿入 > Mermaid」と同じ変換器・同じ既定値の版で行い、書き出しはDraw.io Integrationの保存と同じxmlsvgを使う。
+     * 変換に失敗した場合はファイルを作らない。文書の書き換えは行わず、呼出元（Webview）が応答の参照でブロックを置き換える。
+     * ブラウザーは通信を遮断して使うため（drawioMermaid.ts）、ワークスペースの信頼は求めない。
+     * @param document - 画像参照の基準となるMarkdown文書。
+     * @param source - コードフェンスの中身のMermaidソース。
+     * @param imageDirectory - 現在の画像保存先設定。
+     * @param signal - パネルの破棄で中止する信号。中止された場合は変換を止め、ファイルを作らない。
+     * @returns Markdownを壊す文字だけを%エスケープした相対SVG参照。Draw.io Integrationがない場合は undefined（導入案内を表示済み）。
+     * @throws 未保存文書、同梱draw.ioの欠落、変換の失敗・時間切れ・中止、ブラウザーの起動失敗、保存の失敗の場合。
+     */
+    private async convertMermaidToDrawioSvg(
+        document: vscode.TextDocument,
+        source: string,
+        imageDirectory: string,
+        signal?: AbortSignal
+    ): Promise<string | undefined> {
         const messages = this.getMessages();
         if (document.uri.scheme === 'untitled') {
             throw new Error(messages.host.imageDocumentMustBeSaved);
         }
+        const drawioExtension = vscode.extensions.getExtension(DRAWIO_EXTENSION_ID);
+        if (!drawioExtension) {
+            showDrawioExtensionMissing(messages);
+            return undefined;
+        }
+        const webappRoot = resolveDrawioWebappRoot(drawioExtension.extensionPath);
+        try {
+            await vscode.workspace.fs.stat(vscode.Uri.file(path.join(webappRoot, 'index.html')));
+        } catch {
+            throw new Error(messages.host.drawioConverterUnavailable);
+        }
+        const browser = await acquirePdfBrowser(this.getLanguage());
+        const svg = await convertMermaidToDrawioSvg({
+            browser,
+            webappRoot,
+            source,
+            options: readDrawioEditorOptions(document.uri),
+            signal
+        });
+        // 変換の完了とパネルの破棄が重なった場合も、参照されないファイルを残さない。
+        signal?.throwIfAborted();
+        return this.saveNewDrawioSvg(document, imageDirectory, svg);
+    }
+
+    /**
+     * draw.io SVGを画像保存先へ新規ファイルとして保存し、Markdown相対URLを返す。
+     * 既存ファイルを上書きせず、同じ秒の作成には連番を付ける。保存したファイルは自分の作成として変更通知の対象から外す。
+     * @param document - 画像参照の基準となるMarkdown文書。未保存文書の判定は呼出元で行う。
+     * @param imageDirectory - 現在の画像保存先設定。
+     * @param contents - 保存するUTF-8 SVG。
+     * @returns Markdownを壊す文字だけを%エスケープした相対SVG参照。
+     * @throws 不正な保存先、同名ファイルの存在が上限まで続いた場合、または書込み失敗の場合。
+     */
+    private async saveNewDrawioSvg(document: vscode.TextDocument, imageDirectory: string, contents: string): Promise<string> {
+        const messages = this.getMessages();
         const directory = await this.ensureAssetDirectory(document, imageDirectory);
-        const contents = createDrawioPlaceholderSvg();
         // 貼付画像と同じ秒単位のタイムスタンプ名にする。同じ秒に複数作成した場合は -2, -3 … を付ける。
         const baseName = `diagram-${compactTimestamp(new Date())}`;
         for (let attempt = 1; attempt <= DRAWIO_NAME_ATTEMPTS; attempt++) {
@@ -3089,6 +3190,13 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                 this.context.globalState.get<boolean>(PREVIEW_IMAGE_RESIZE_CONTROLS_STATE_KEY),
                 true
             ),
+            // 型の合わない値（手書きの設定など）は既定の表示に戻す。
+            previewMermaidDrawioButtonVisible: this.getGlobalSetting<unknown>(
+                config,
+                GLOBAL_CONFIGURATION_KEYS.previewMermaidDrawioButtonVisible,
+                undefined,
+                true
+            ) !== false,
             headingNumbering: normalizeHeadingNumberingMode(
                 this.getGlobalSetting<unknown>(config, GLOBAL_CONFIGURATION_KEYS.headingNumbering, undefined, 'off')),
             pdfOptions: this.getPdfOptions(config),

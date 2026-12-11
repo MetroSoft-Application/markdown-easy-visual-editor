@@ -12,6 +12,7 @@ import {
 import { normalizeFontFamily } from "../../shared/fontFamily";
 import { TEXT_COLOR_HEX, TEXT_COLOR_IDS } from "../../shared/textColor";
 import { setPreviewImageResizeControlsVisible } from "../preview/previewImageResizeControls";
+import { setPreviewMermaidDrawioButtonVisible } from "../preview/previewMermaidDrawioButton";
 import {
   getPreviewHeadingNumbering,
   setPreviewHeadingNumbering,
@@ -819,6 +820,19 @@ export const RIBBON_IMPLEMENTATIONS: Record<
        * @param state - 現在の編集・表示状態。
        * @returns リボン実装のactiveが生成する結果。
        */ (state) => state.imageResizeControlsVisible,
+    },
+  ),
+  mermaidDrawioButton: button(
+    /**
+     * プレビューのMermaid図の「draw.ioに変換」ボタンの表示を反転し、グローバル設定へ保存する。
+     */
+    ({ mermaidDrawioButtonVisible }) =>
+      setPreviewMermaidDrawioButtonVisible(!mermaidDrawioButtonVisible),
+    {
+      active: /**
+       * @param state - 現在の編集・表示状態。
+       * @returns ボタンを表示する設定の間は押下状態にする。
+       */ (state) => state.mermaidDrawioButtonVisible,
     },
   ),
   headingNumbering: control(
