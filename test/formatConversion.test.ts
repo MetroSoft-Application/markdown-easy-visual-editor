@@ -1,6 +1,6 @@
 /**
  * @fileoverview 文書全体のTextile↔Markdown変換を検証する。
- * 検証する仕様: 改行コード・末尾改行の保持、コード内の無変換、相当記法のない構文の保持、
+ * 検証する仕様: 改行コード・末尾改行の保持、表セル内改行の変換、コード内の無変換、相当記法のない構文の保持、
  * および「変換後の文書を変換先の形式で描画した結果が変換前の描画と同じ構造になる」こと（プレビューが変化しない）。
  * 回帰リスク: 変換器の記法対応を広げたときに、既存構文の描画一致が崩れること。
  */
@@ -12,6 +12,7 @@ import {
     convertMarkdownToTextile,
     convertTextileToMarkdown
 } from '../src/shared/formatConversion';
+import { applyMarkdownTableTsv } from '../src/shared/markdown';
 import {
     renderMarkdownUnsafeBlocks,
     type MarkdownRenderFormat,
@@ -149,6 +150,34 @@ describe('convertTextileToMarkdown',
                 expect(convertTextileToMarkdown('')).toBe('');
             });
 
+        it('converts multiline table cells and preserves the document line endings',
+            () => {
+                const source = '|_. ID|_. Notes|\r\n|A-01|first line\r\nsecond line|\r\n|A-02|third line\r\nfourth line|\r\n';
+                expect(convertTextileToMarkdown(source)).toBe('| ID | Notes |\r\n| --- | --- |\r\n| A-01 | first line<br>second line |\r\n| A-02 | third line<br>fourth line |\r\n');
+                expectPreviewUnchanged(source, 'textile');
+            });
+
+        it('starts table conversion when a header cell continues on the next physical line',
+            () => {
+                const source = '|_. ID\r\ncontinued|_. Notes|\r\n|A-01|first line|\r\n';
+                expect(convertTextileToMarkdown(source)).toBe('| ID<br>continued | Notes |\r\n| --- | --- |\r\n| A-01 | first line |\r\n');
+                expectPreviewUnchanged(source, 'textile');
+            });
+
+        it('preserves a trailing break in the final body cell',
+            () => {
+                const bodySource = '|_. ID|_. Notes|\r\n|A-01|ends here\r\n|\r\n';
+                expect(convertTextileToMarkdown(bodySource)).toBe('| ID | Notes |\r\n| --- | --- |\r\n| A-01 | ends here<br> |\r\n');
+                expectPreviewUnchanged(bodySource, 'textile');
+            });
+
+        it('preserves a trailing break in the final header cell',
+            () => {
+                const headerSource = '|_. ID\r\n|_. Notes|\r\n|A-01|first line|\r\n';
+                expect(convertTextileToMarkdown(headerSource)).toBe('| ID<br> | Notes |\r\n| --- | --- |\r\n| A-01 | first line |\r\n');
+                expectPreviewUnchanged(headerSource, 'textile');
+            });
+
         it('converts block syntax',
             () => {
                 // 見出しのID（`h2(#id).`）は同じ意味のMarkdownの明示ID（`{#id}`）へ写す。
@@ -231,8 +260,38 @@ describe('convertMarkdownToTextile',
                 expect(convertMarkdownToTextile('```\na\n\nb\n```\n\n- item')).toBe('bc.. a\n\nb\n\np. \n\n* item');
                 expect(convertMarkdownToTextile('- a\n  - b\n1. c')).toBe('* a\n** b\n# c');
                 expect(convertMarkdownToTextile('| a | b |\n| --- | ---: |\n| 1 | 2 |')).toBe('|_. a|_>. b|\n|1|>. 2|');
+                expect(convertMarkdownToTextile('| Header |\n| --- |\n| first<br>second |')).toBe('|_. Header|\n|first\nsecond|');
+                expect(convertMarkdownToTextile('| Header |\n| --- |\n| \\<br> |')).toBe('|_. Header|\n|\\<br>|');
                 expect(convertMarkdownToTextile('ref[^note]\n\n[^note]: body')).toBe('ref[1]\n\nfn1. body');
                 expect(convertMarkdownToTextile('***')).toBe('---');
+            });
+
+        it('keeps consecutive table-cell breaks inside the Textile table',
+            () => {
+                const markdown = '| Header |\n| --- |\n| first<br><br>third |\n| <br><br>starts |\n| ends<br><br> |';
+                const textile = '|_. Header|\n|first\n&#32;\nthird|\n|&#32;\n&#32;\nstarts|\n|ends\n&#32;\n|';
+
+                expect(convertMarkdownToTextile(markdown)).toBe(textile);
+                expect(convertTextileToMarkdown(textile)).toBe(markdown);
+                expectPreviewUnchanged(markdown, 'markdown');
+                expectPreviewUnchanged(textile, 'textile');
+            });
+
+        it('round-trips 50-row TSV samples with empty lines through Textile',
+            () => {
+                for (const file of ['multiline-empty-line.tsv', 'multiline-many-breaks.tsv']) {
+                    const tsv = readFileSync(path.join(__dirname, 'fixtures', 'clipboard-tsv', file), 'utf8');
+                    const markdown = applyMarkdownTableTsv('', { from: 0, to: 0 }, tsv)?.text;
+                    expect(markdown, file).toBeDefined();
+
+                    const textile = convertMarkdownToTextile(markdown!);
+                    const converted = convertDocumentSyntax(textile, 'textile', 'markdown');
+                    expect(converted.unsupportedLines, file).toEqual([]);
+                    expect(converted.text, file).toBe(markdown);
+                    expect(converted.text.split(/\r\n|\r|\n/).filter((line) => line.startsWith('|'))).toHaveLength(52);
+                    expectPreviewUnchanged(markdown!, 'markdown');
+                    expectPreviewUnchanged(textile, 'textile');
+                }
             });
 
         it('converts inline syntax',

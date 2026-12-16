@@ -426,21 +426,16 @@ export const RIBBON_IMPLEMENTATIONS: Record<
             <input
               type="number"
               min={rows.min}
-              max={rows.max}
               disabled={context.readOnly}
               value={context.tableRows}
               onChange={
                 /**
                  * change操作を表示または編集状態へ反映する。
-                 * @param event - 表の行数入力を制限値内へ調整するchange event。
+                 * @param event - 表の行数入力を最小値以上の整数へ調整するchange event。
                  */
                 (event) =>
                   context.setTableRows(
-                    clampNumber(
-                      event.target.value,
-                      rows.min ?? 0,
-                      rows.max ?? 50,
-                    ),
+                    clampNumber(event.target.value, rows.min ?? 0),
                   )
               }
             />
@@ -450,21 +445,16 @@ export const RIBBON_IMPLEMENTATIONS: Record<
             <input
               type="number"
               min={columns.min}
-              max={columns.max}
               disabled={context.readOnly}
               value={context.tableColumns}
               onChange={
                 /**
                  * change操作を表示または編集状態へ反映する。
-                 * @param event - 表の列数入力を制限値内へ調整するchange event。
+                 * @param event - 表の列数入力を最小値以上の整数へ調整するchange event。
                  */
                 (event) =>
                   context.setTableColumns(
-                    clampNumber(
-                      event.target.value,
-                      columns.min ?? 0,
-                      columns.max ?? 50,
-                    ),
+                    clampNumber(event.target.value, columns.min ?? 0),
                   )
               }
             />
@@ -1601,12 +1591,9 @@ function saveFontFamilyValues(
  * リボン実装の寸法、容量、位置、または計測値を求める。
  * @param value - 数値入力欄から受け取った文字列。
  * @param minimum - 戻り値に許可する下限。
- * @param maximum - 戻り値に許可する上限。
-
  */
-function clampNumber(value: string, minimum: number, maximum: number): number {
+function clampNumber(value: string, minimum: number): number {
   const parsed = Number(value);
-  return Number.isFinite(parsed)
-    ? Math.max(minimum, Math.min(maximum, Math.trunc(parsed)))
-    : minimum;
+  if (!Number.isFinite(parsed)) return minimum;
+  return Math.max(minimum, Math.trunc(parsed));
 }

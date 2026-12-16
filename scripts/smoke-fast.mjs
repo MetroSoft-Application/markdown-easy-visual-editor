@@ -827,6 +827,8 @@ const webviewServer = await startWebviewAssetServer();
  * スモーク検証・高速で扱う一覧または対応表。
  */
 const errors = [];
+/** 表編集UI貼り付けだけを実行した後、共通のブラウザー終了処理へ進むための完了標識。 */
+const TABLE_EDITOR_PASTE_ONLY_COMPLETE = Symbol('TABLE_EDITOR_PASTE_ONLY_COMPLETE');
 try {
   const context = await browser.newContext();
   await context.addInitScript(
@@ -1048,6 +1050,11 @@ try {
     }));
   }, settings);
   await page.locator('.split-editor .cm-content').waitFor();
+  if (process.argv.includes('--table-editor-paste-only')) {
+    await runTableEditorPasteSmoke(page);
+    if (errors.length) throw new Error(errors.join('\n'));
+    throw TABLE_EDITOR_PASTE_ONLY_COMPLETE;
+  }
   await page.setViewportSize({ width: 475, height: 720 });
   const messageCountBeforeSettings = await page.evaluate(
   /**
@@ -4429,10 +4436,170 @@ try {
   await runUnsizedImageWidthSmoke(page);
   await runEditorLinkSmoke(page);
   await runRibbonSplitButtonSmoke(page);
+  /**
+   * Excel形式のHTML表ではセル境界を使い、引用符なしのプレーンテキスト内の改行をセル内へ保持する。
+   */
+  const multilineClipboard = {
+    plainText: 'ID\tNotes\tStatus\r\nA-01\tfirst line\nsecond line\n\nfourth line\topen\r\nA-02\tfirst line\n    indented value\tclosed',
+    html: '<table><tbody><tr><td>ID</td><td>Notes</td><td>Status</td></tr><tr><td>A-01</td><td>first line<br>\n    second line<br>\n    <br>\n    fourth line</td><td>open</td></tr><tr><td>A-02</td><td>first line<br>\n    <span style="mso-spacerun:yes">&nbsp;&nbsp;&nbsp; </span>indented value</td><td>closed</td></tr></tbody></table>',
+    pngBytes: [137, 80, 78, 71, 13, 10, 26, 10],
+    expected: [
+      '| A-01 | first line<br>second line<br><br>fourth line | open |',
+      '| A-02 | first line<br>    indented value | closed |',
+    ],
+  };
+  const multilineClipboardBase = '# Clipboard paste smoke\n';
+  await page.evaluate((text) => {
+    const previousText = window.__mveHostText;
+    const baseVersion = window.__mveHostVersion;
+    window.__mveHostText = text;
+    window.__mvePhysicalText = text.replace(/\n/g, '\r\n');
+    window.__mveHostVersion += 1;
+    window.dispatchEvent(new MessageEvent('message', {
+      data: {
+        type: 'externalChanges',
+        baseVersion,
+        version: window.__mveHostVersion,
+        changes: [{ rangeOffset: 0, rangeLength: previousText.length, text }],
+      },
+    }));
+  }, multilineClipboardBase);
+  await page.waitForFunction((text) => window.__mveHostText === text, multilineClipboardBase);
+  const pasteTarget = page.locator('.split-editor .cm-content');
+  await pasteTarget.click();
+  await page.keyboard.press('Control+End');
+  const pasteEventState = await page.evaluate((clipboard) => {
+    const target = document.querySelector('.split-editor .cm-content');
+    if (!target) throw new Error('The source editor was not available for the clipboard smoke.');
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', clipboard.plainText);
+    clipboardData.setData('text/html', clipboard.html);
+    clipboardData.items.add(new File([Uint8Array.from(clipboard.pngBytes)], 'excel-copy.png', { type: 'image/png' }));
+    const imageItems = Array.from(clipboardData.items).filter((item) => item.kind === 'file' && item.type === 'image/png').length;
+    const saveImagesBefore = window.__mveMessages.filter((message) => message.type === 'saveImages').length;
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData });
+    target.dispatchEvent(event);
+    return {
+      defaultPrevented: event.defaultPrevented,
+      hasQuotes: clipboard.plainText.includes('"'),
+      imageItems,
+      saveImagesBefore,
+    };
+  }, multilineClipboard);
+  if (!pasteEventState.defaultPrevented || pasteEventState.hasQuotes || pasteEventState.imageItems !== 1) {
+    throw new Error('The multiline HTML table paste was not intercepted as unquoted clipboard data: ' + JSON.stringify(pasteEventState));
+  }
+  await page.waitForFunction(
+  /**
+   * Host側の本文にセル内の複数改行と実データの先頭空白が表として反映されるまで待つ。
+   * @param expected - 貼り付け後に保持する各表行。
+   */
+  (expected) => expected.every((row) => window.__mveHostText.includes(row)), multilineClipboard.expected);
+  const saveImagesAfter = await page.evaluate(() =>
+    window.__mveMessages.filter((message) => message.type === 'saveImages').length);
+  if (saveImagesAfter !== pasteEventState.saveImagesBefore) {
+    throw new Error('The Excel table clipboard was saved as an image.');
+  }
+  await runTableEditorPasteSmoke(page);
   await context.close();
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('高速スモーク: 空CRLF文書の単一改行同期、LFプロトコル、画像保存先設定、表編集、フォーカス非介入、スクロール同期設定、スクロール保持、分割表示、ズーム、空白可視化、ハイライトを確認しました。');
+} catch (error) {
+  if (error !== TABLE_EDITOR_PASTE_ONLY_COMPLETE) throw error;
 } finally {
   await browser.close();
   await webviewServer.close();
+}
+
+/**
+ * 表編集UIへExcel形式のHTML表を貼り付け、保存されたセル内改行を確認する。
+ * @param page - Webviewを表示しているChromiumページ。
+ * @returns 貼り付け後のMarkdown本文が期待したセル行を保持した場合に解決する。
+ */
+async function runTableEditorPasteSmoke(page) {
+  const tableEditorPasteSource = [
+    '| Name | Notes | Status |',
+    '| --- | --- | --- |',
+    '| existing | prior | open |',
+    '',
+  ].join('\n');
+  await page.evaluate(
+  /**
+   * 確認用のMarkdown表をHostからWebviewへ同期する。
+   * @param text - 表編集UIで貼り付ける前のMarkdown本文。
+   */
+  (text) => {
+    const previousText = window.__mveHostText;
+    const baseVersion = window.__mveHostVersion;
+    window.__mveHostText = text;
+    window.__mvePhysicalText = text.replace(/\n/g, '\r\n');
+    window.__mveHostVersion += 1;
+    window.dispatchEvent(new MessageEvent('message', {
+      data: {
+        type: 'externalChanges',
+        baseVersion,
+        version: window.__mveHostVersion,
+        changes: [{ rangeOffset: 0, rangeLength: previousText.length, text }],
+      },
+    }));
+  }, tableEditorPasteSource);
+  await page.waitForFunction(
+  /**
+   * 確認用の表がHost本文へ同期されるまで待つ。
+   * @param text - 同期を期待するMarkdown本文。
+   */
+  (text) => window.__mveHostText === text, tableEditorPasteSource);
+  await page.locator('.split-editor .cm-line').filter({ hasText: '| existing | prior | open |' }).click();
+  await page.getByRole('tab', { name: '表', exact: true }).click();
+  await page.getByRole('button', { name: '表を編集', exact: true }).click();
+  await page.locator('.mve-table-editor').waitFor();
+  const tableEditorPasteTarget = page.locator('[data-table-cell="1:0"]');
+  await tableEditorPasteTarget.click();
+  const tableEditorPasteEvent = await tableEditorPasteTarget.evaluate(
+  /**
+   * 表編集セルへExcel形式のHTML表と引用符なしTSVを同時に貼り付ける。
+   * @param clipboard - HTML表と改行入りプレーンテキストを持つ確認用クリップボードデータ。
+   * @returns 貼り付けがUIに捕捉されたかを示す状態。
+   */
+  (target, clipboard) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', clipboard.plainText);
+    clipboardData.setData('text/html', clipboard.html);
+    clipboardData.items.add(new File([Uint8Array.from(clipboard.pngBytes)], 'excel-copy.png', { type: 'image/png' }));
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData });
+    target.dispatchEvent(event);
+    const imageItems = Array.from(clipboardData.items)
+      .filter(
+      /**
+       * @param item - クリップボード内の画像または文字列項目。
+       * @returns PNGファイル項目である場合はtrue。
+       */
+      (item) => item.kind === 'file' && item.type === 'image/png').length;
+    return { defaultPrevented: event.defaultPrevented, imageItems };
+  }, {
+    pngBytes: [137, 80, 78, 71, 13, 10, 26, 10],
+    plainText: 'A-01\tfirst line\nsecond line\n\nfourth line\topen\nA-02\tfirst line\n    indented value\tclosed\nR-01\ttop\topen\n\tbottom\tclosed\nC-01\t\tspanned\nR-02\tcontinued cell line\nnext line\ttop-0\topen\n\tbottom-0\tclosed\nG-02\tnew group\topen',
+    html: '<table><tbody><tr><td>A-01</td><td>first line<br>\n    second line<br>\n    <br>\n    fourth line</td><td>open</td></tr><tr><td>A-02</td><td>first line<br>\n    <span style="mso-spacerun:yes">&nbsp;&nbsp;&nbsp; </span>indented value</td><td>closed</td></tr><tr><td rowspan="2">R-01</td><td>top</td><td>open</td></tr><tr><td>bottom</td><td>closed</td></tr><tr><td colspan="2">C-01</td><td>spanned</td></tr><tr><td rowspan="0">R-02<br>continued cell line</td><td>top-0</td><td>open</td></tr><tr><td>bottom-0</td><td>closed</td></tr></tbody><tbody><tr><td>G-02</td><td>new group</td><td>open</td></tr></tbody></table>',
+  });
+  if (!tableEditorPasteEvent.defaultPrevented || tableEditorPasteEvent.imageItems !== 1) {
+    throw new Error('The table editor did not intercept the Excel HTML table paste.');
+  }
+  await page.getByRole('button', { name: '閉じて反映', exact: true }).click();
+  await page.locator('.mve-table-editor').waitFor({ state: 'detached' });
+  const tableEditorPasteExpected = [
+    '| A-01 | first line<br>second line<br><br>fourth line | open |',
+    '| A-02 | first line<br>    indented value | closed |',
+    '| R-01 | top | open |',
+    '|  | bottom | closed |',
+    '| C-01 |  | spanned |',
+    '| R-02<br>continued cell line | top-0 | open |',
+    '|  | bottom-0 | closed |',
+    '| G-02 | new group | open |',
+  ];
+  await page.waitForFunction(() => window.__mveHostText.includes('| A-01 |'));
+  const tableEditorPasteResult = await page.evaluate(() => window.__mveHostText);
+  console.log(`表編集UIのExcel貼り付け結果:\n${tableEditorPasteResult}`);
+  if (!tableEditorPasteExpected.every((row) => tableEditorPasteResult.includes(row))) {
+    throw new Error(`表編集UIでセル内改行が保持されませんでした。\n${tableEditorPasteResult}`);
+  }
 }

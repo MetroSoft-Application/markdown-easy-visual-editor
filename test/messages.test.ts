@@ -63,7 +63,7 @@ describe('message language resolution',
                 }
             });
 
-        it('provides localized table editor messages and interpolates limits',
+        it('provides localized table editor messages',
             () => {
                 const languages = ['ja', 'en', 'zh-cn', 'ko', 'fr', 'de', 'es'] as const;
                 const titles = languages.map(
@@ -78,10 +78,6 @@ describe('message language resolution',
                     expect(tableEditor.copyRow, language).toBeTruthy();
                     expect(tableEditor.sortAscending, language).toBeTruthy();
                     expect(tableEditor.sortDescending, language).toBeTruthy();
-                    expect(tableEditor.rowColumnLimit(2, 3), language).toContain('2');
-                    expect(tableEditor.rowColumnLimit(2, 3), language).toContain('3');
-                    expect(tableEditor.rowColumnLimit(2, 3), language).not.toContain('{rows}');
-                    expect(tableEditor.rowColumnLimit(2, 3), language).not.toContain('{columns}');
                 }
             });
 

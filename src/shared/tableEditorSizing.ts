@@ -196,7 +196,7 @@ export interface TableEditorInitialSizes {
 
 /**
  * 表を開く前に、セルの表示文字列から列幅と行高を求める。最初の描画から内容に合った寸法で描き、
- * 既定寸法での描画とその後の再描画（最大50行×20列で表全体の2回目の描画）を避けるため。
+ * 既定寸法での描画とその後の再描画を避けるため。
  *
  * 列幅は{@link calculateAutoFitColumnWidth}と同じ規則で求める。行高は、全セルが
  * {@link tableEditorUnwrappedLineCount}で折り返さないと決まる行だけ行数から求め、決まらないセルを含む行は

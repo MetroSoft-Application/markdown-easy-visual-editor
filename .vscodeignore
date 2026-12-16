@@ -10,6 +10,7 @@
 *.pdf
 *.vsix
 *.zip
+debug.log
 *.md
 **/*.drawio
 **/*.map

@@ -13,10 +13,12 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   applyMarkdownTableAction,
+  applyMarkdownTableRows,
   applyMarkdownTableTsv,
   markdownTableToTsv,
   type MarkdownTableAction,
 } from "../../shared/markdown";
+import { readClipboardHtmlTable } from "../clipboardHtmlTable";
 import {
   getMessages,
   resolveLanguage,
@@ -80,16 +82,6 @@ import {
  * 表編集オーバーレイを開く要求を通知するカスタムイベント名。
  */
 const OPEN_EVENT = "mve-open-table-editor";
-
-/**
- * 表編集で許可する行数の上限。
- */
-const MAX_ROWS = 50;
-
-/**
- * 表編集で許可する列数の上限。
- */
-const MAX_COLUMNS = 20;
 
 /**
  * 手動リサイズで許可する列幅の下限。
@@ -163,8 +155,8 @@ const CELL_SCROLLBAR_ALLOWANCE = 14;
 const TYPING_GROW_HEADROOM = 48;
 
 /**
- * セル文字列の測定結果キャッシュに保持する件数の上限。上限の表（50行×20列）の全セルが
- * 複数行でも収まる大きさにし、超えた場合は全消去して作り直す。
+ * セル文字列の測定結果キャッシュの件数上限。表の行数や列数を制限せず、上限到達時に
+ * キャッシュだけを全消去して計測結果を作り直す。
  */
 const CELL_TEXT_MEASURE_CACHE_LIMIT = 4096;
 /**
@@ -1475,10 +1467,6 @@ function TableEditorOverlay(props: {
         (row) => row.length,
       ),
     );
-    if (nextRows.length > MAX_ROWS || nextColumns > MAX_COLUMNS) {
-      setStatus(messages.app.tableEditor.rowColumnLimit(MAX_ROWS, MAX_COLUMNS));
-      return;
-    }
     const normalizedNext: TableEditorDraft = {
       ...next,
       rows: nextRows,
@@ -1860,7 +1848,7 @@ function TableEditorOverlay(props: {
       MAX_AUTO_COLUMN_WIDTH,
     );
     // 広げるときは少し余裕を持たせ、続けて入力した数文字では再び広げない。1文字ごとに列幅を変えると、
-    // そのたびに表全体（最大50行×20列）の描画とレイアウトがやり直され、入力の応答が遅くなるため。
+    // そのたびに表全体の描画とレイアウトがやり直され、入力の応答が遅くなるため。
     const nextWidth =
       requiredWidth > currentWidth
         ? Math.min(
@@ -2452,16 +2440,6 @@ function TableEditorOverlay(props: {
     const next = readTableEditorDraft(edit.text, edit.selection.from);
     if (!next) return;
 
-    const nextColumnCount = Math.max(
-      1,
-      next.alignments.length,
-      ...next.rows.map((row) => row.length),
-    );
-    if (next.rows.length > MAX_ROWS || nextColumnCount > MAX_COLUMNS) {
-      replaceDraft(next);
-      return;
-    }
-
     replaceDraft(next, true, sharedActionLayout(action));
     if (action === "colBefore") {
       setSortState((current) =>
@@ -2734,10 +2712,6 @@ function TableEditorOverlay(props: {
     const toRow = normalizedSelection.toRow;
     if (fromRow === 0) return;
     const copyCount = toRow - fromRow + 1;
-    if (rows.length + copyCount > MAX_ROWS) {
-      setStatus(messages.app.tableEditor.rowColumnLimit(MAX_ROWS, MAX_COLUMNS));
-      return;
-    }
     recordHistory();
     const nextRows = duplicateTableGridRows(rows, fromRow, toRow);
     const sourceHeights = rowHeights.slice(fromRow, toRow + 1);
@@ -2771,10 +2745,6 @@ function TableEditorOverlay(props: {
     const fromColumn = normalizedSelection.fromColumn;
     const toColumn = normalizedSelection.toColumn;
     const copyCount = toColumn - fromColumn + 1;
-    if (columnCount + copyCount > MAX_COLUMNS) {
-      setStatus(messages.app.tableEditor.rowColumnLimit(MAX_ROWS, MAX_COLUMNS));
-      return;
-    }
     recordHistory();
     const duplicated = duplicateTableGridColumns(
       rows,
@@ -2967,12 +2937,13 @@ function TableEditorOverlay(props: {
   }
 
   /**
-   * タブまたは改行を含むクリップボード内容を選択範囲へ表として貼り付ける。
-   * @param event - セルtextareaへのTSV貼り付けを処理するclipboard event。
+   * HTML表があればセル内改行を保って貼り付け、なければTSVとして選択範囲へ反映する。
+   * @param event - セルtextareaへの表貼り付けを処理するclipboard event。
    */
   function pasteTsv(event: React.ClipboardEvent<HTMLTextAreaElement>): void {
+    const htmlRows = readClipboardHtmlTable(event.clipboardData.getData("text/html"));
     const value = event.clipboardData.getData("text/plain");
-    if (!/[\t\r\n]/.test(value)) return;
+    if (!htmlRows && !/[\t\r\n]/.test(value)) return;
     const targetRow = hasGridRange ? normalizedSelection.fromRow : activeRow;
     const targetColumn = hasGridRange
       ? normalizedSelection.fromColumn
@@ -2982,35 +2953,44 @@ function TableEditorOverlay(props: {
       activeRow: targetRow,
       activeColumn: targetColumn,
     });
-    const edit = applyMarkdownTableTsv(
-      rendered.text,
-      { from: rendered.caretOffset, to: rendered.caretOffset },
-      value,
-    );
+    const selection = { from: rendered.caretOffset, to: rendered.caretOffset };
+    const edit = htmlRows
+      ? applyMarkdownTableRows(rendered.text, selection, htmlRows)
+      : applyMarkdownTableTsv(rendered.text, selection, value);
     if (!edit) return;
     const next = readTableEditorDraft(edit.text, edit.selection.from);
     if (!next) return;
     event.preventDefault();
     // 貼り付けた範囲（行数×列数）だけ、新しい内容に合わせて列幅・行高を合わせ直す。引用符で囲んだ
     // セル内改行があると行数を多めに数えるが、範囲外の行を余分に合わせ直すだけで内容は変わらない。
-    const pastedLines = value
+    const pastedLines = htmlRows?.length ?? value
       .replace(/\r\n?/g, "\n")
       .replace(/\n$/, "")
-      .split("\n");
-    const pastedColumns = Math.max(
-      1,
-      ...pastedLines.map(
+      .split("\n").length;
+    const pastedColumns = htmlRows
+      ? htmlRows.reduce(
         /**
-         * @param line - 貼り付けたTSVの1行。
-         * @returns その行の列数。
+         * @param maximum - これまでに確認した最大列数。
+         * @param row - HTML表から読み取った行。
+         * @returns 行列全体で最大の列数。
          */
-        (line) => line.split("\t").length,
-      ),
-    );
+        (maximum, row) => Math.max(maximum, row.length),
+        1,
+      )
+      : value.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")
+        .reduce(
+          /**
+           * @param maximum - これまでに確認した最大列数。
+           * @param line - プレーンテキストから切り出したTSV行。
+           * @returns 行列全体で最大の列数。
+           */
+          (maximum, line) => Math.max(maximum, line.split("\t").length),
+          1,
+        );
     replaceDraft(next, true, {
       refit: {
         fromRow: targetRow,
-        toRow: targetRow + pastedLines.length - 1,
+        toRow: targetRow + pastedLines - 1,
         fromColumn: targetColumn,
         toColumn: targetColumn + pastedColumns - 1,
       },
@@ -3286,7 +3266,6 @@ function TableEditorOverlay(props: {
           <button
             type="button"
             onClick={() => applySharedTableAction("rowAfter")}
-            disabled={rows.length >= MAX_ROWS}
           >
             {messages.app.tableEditor.addRow}
           </button>
@@ -3300,14 +3279,7 @@ function TableEditorOverlay(props: {
           <button
             type="button"
             onClick={duplicateSelectedRows}
-            disabled={
-              normalizedSelection.fromRow === 0 ||
-              rows.length +
-                normalizedSelection.toRow -
-                normalizedSelection.fromRow +
-                1 >
-                MAX_ROWS
-            }
+            disabled={normalizedSelection.fromRow === 0}
           >
             {messages.app.tableEditor.copyRow}
           </button>
@@ -3336,7 +3308,6 @@ function TableEditorOverlay(props: {
           <button
             type="button"
             onClick={() => applySharedTableAction("colAfter")}
-            disabled={columnCount >= MAX_COLUMNS}
           >
             {messages.app.tableEditor.addColumn}
           </button>
@@ -3350,13 +3321,6 @@ function TableEditorOverlay(props: {
           <button
             type="button"
             onClick={duplicateSelectedColumns}
-            disabled={
-              columnCount +
-                normalizedSelection.toColumn -
-                normalizedSelection.fromColumn +
-                1 >
-              MAX_COLUMNS
-            }
           >
             {messages.app.tableEditor.copyColumn}
           </button>

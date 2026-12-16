@@ -1,6 +1,8 @@
 /**
  * @fileoverview Markdown編集コマンド、表とTSVの変換、目次移動、診断、リソース抽出の境界条件を検証する。
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     clearBlockFormatting,
@@ -9,6 +11,7 @@ import {
     collectDiagnostics,
     createTableMarkdown,
     applyMarkdownTableAction,
+    applyMarkdownTableRows,
     applyMarkdownTableTsv,
     canMoveOutlineSection,
     formatMarkdown,
@@ -17,6 +20,7 @@ import {
     indentSelectedLines,
     imageMarkdown,
     isMarkdownCodeFencePosition,
+    isMarkdownTableClipboard,
     markdownTableToTsv,
     prefixOrderedList,
     prefixSelectedLines,
@@ -201,6 +205,18 @@ describe('Markdown structures',
                 expect(createTableMarkdown(3, 2)).toBe('| 列1 | 列2 |\n| --- | --- |\n|  |  |\n|  |  |');
             });
 
+        /** 以前の50行・20列を超える表を、指定寸法のまま生成できることを確認する。 */
+        it('creates a table with more than 50 rows and 20 columns without truncating dimensions',
+            () => {
+                const table = createTableMarkdown(51, 21);
+                const lines = table.split('\n');
+                const cells = lines[0].split('|').slice(1, -1);
+
+                expect(lines).toHaveLength(52);
+                expect(cells).toHaveLength(21);
+                expect(lines.at(-1)).toBe(`| ${Array.from({ length: 21 }, () => '').join(' | ')} |`);
+            });
+
         it('edits the selected Markdown table row and column',
             () => {
                 const source = '| A | B |\n| --- | --- |\n| 1 | 2 |';
@@ -273,6 +289,235 @@ describe('Markdown structures',
                 const cell = source.indexOf('old');
                 const edit = applyMarkdownTableTsv(source, { from: cell, to: cell }, 'A|B\t日本語\r\n"複数\n行"\t絵文字✅');
                 expect(edit?.text).toBe('前\r\n| H1 | H2 |\r\n| --- | --- |\r\n| A\\|B | 日本語 |\r\n| 複数<br>行 | 絵文字✅ |\r\n後');
+            });
+
+        it('pastes multiline cells from HTML rows without quoted TSV fields',
+            () => {
+                const rows = [
+                    ['ID', 'Notes', 'Status'],
+                    ['A-01', 'first line\nsecond line\n\nfourth line', 'open'],
+                    ['A-02', '\nstarts here\n\nends here\n', 'closed']
+                ];
+                const edit = applyMarkdownTableRows('', { from: 0, to: 0 }, rows);
+
+                expect(edit?.text).toBe(
+                    '| ID | Notes | Status |\n| --- | --- | --- |\n| A-01 | first line<br>second line<br><br>fourth line | open |\n| A-02 | <br>starts here<br><br>ends here<br> | closed |'
+                );
+            });
+
+        it('recognizes tab-separated clipboard text when non-table HTML is also present',
+            () => {
+                const html = '<p>formatted text</p>';
+                const tsv = 'Header\tValue\r\n"first\nsecond"\t42';
+                expect(isMarkdownTableClipboard(html, tsv, [])).toBe(true);
+                expect(isMarkdownTableClipboard(html, 'formatted text', [])).toBe(false);
+                expect(isMarkdownTableClipboard('', 'Header\tValue', ['text/tsv'])).toBe(true);
+                expect(isMarkdownTableClipboard('<table><tr><td>one</td></tr></table>', 'one', [])).toBe(true);
+                expect(applyMarkdownTableTsv('', { from: 0, to: 0 }, tsv)?.text).toBe(
+                    '| Header | Value |\n| --- | --- |\n| first<br>second | 42 |'
+                );
+            });
+
+        /** TSV貼り付けで以前の50行・20列を超えても、末尾の行と列まで保持する。 */
+        it('pastes every row and column when TSV exceeds the previous table size limit',
+            () => {
+                const tsv = Array.from({ length: 51 },
+                    (_, row) => Array.from({ length: 21 },
+                        (_, column) => `r${row + 1}c${column + 1}`).join('\t')).join('\n');
+                const edit = applyMarkdownTableTsv('', { from: 0, to: 0 }, tsv);
+                const lines = edit?.text.split('\n') ?? [];
+
+                expect(lines).toHaveLength(52);
+                expect(lines[0].split('|').slice(1, -1)).toHaveLength(21);
+                expect(lines.at(-1)).toContain('r51c21');
+            });
+
+        /** 行数がJavaScriptの関数引数展開上限を超えても、末尾データまで保持する。 */
+        it('pastes rows beyond the JavaScript spread argument limit',
+            () => {
+                const source = '| Header |\n| --- |\n| old |';
+                const selectionOffset = source.indexOf('old');
+                const rows = Array.from({ length: 130_000 },
+                    (_, index) => [`row-${index + 1}`]);
+                const edit = applyMarkdownTableRows(source, {
+                    from: selectionOffset,
+                    to: selectionOffset,
+                }, rows);
+
+                expect(edit?.text).toContain('| row-130000 |');
+            });
+
+        it('converts multiple clipboard TSV sample patterns into Markdown tables',
+            () => {
+                /**
+                 * UTF-8のTSV fixtureを読み、欠落時はテストを失敗させる。
+                 * @param name - clipboard-tsvフォルダー内のfixture名。
+                 * @returns fixtureファイル全体のUTF-8テキスト。
+                 */
+                const fixture = (name: string): string => readFileSync(
+                    path.join(__dirname, 'fixtures', 'clipboard-tsv', name), 'utf8');
+                const basic = fixture('basic-multiple-rows.tsv');
+                const multiline = fixture('multiline-cell-patterns.tsv');
+                /** 条件別のサンプルにより、失敗した入力特性を特定しやすくする。 */
+                const samples = [
+                    {
+                        name: 'basic multiple rows with LF separators',
+                        tsv: basic,
+                        expected: '| ID | Name | Count |\n| --- | --- | --- |\n| A-01 | Widget | 3 |\n| A-02 | Gadget | 0 |'
+                    },
+                    {
+                        name: 'basic multiple rows with CRLF separators',
+                        tsv: basic.replace(/\n/g, '\r\n'),
+                        expected: '| ID | Name | Count |\n| --- | --- | --- |\n| A-01 | Widget | 3 |\n| A-02 | Gadget | 0 |'
+                    },
+                    {
+                        name: 'quoted multiline cells become hard breaks and preserve following columns',
+                        tsv: multiline,
+                        expected: '| ID | Notes | State |\n| --- | --- | --- |\n| A-01 | first line<br>second line | open |\n| A-02 | 日本語: 日本語<br>location: 東京 | closed |'
+                    },
+                    {
+                        name: 'quoted multiline cell with CRLF separators and content',
+                        tsv: multiline.replace(/\n/g, '\r\n'),
+                        expected: '| ID | Notes | State |\n| --- | --- | --- |\n| A-01 | first line<br>second line | open |\n| A-02 | 日本語: 日本語<br>location: 東京 | closed |'
+                    },
+                    {
+                        name: 'blank lines inside a quoted cell remain consecutive hard breaks',
+                        tsv: fixture('multiline-empty-line.tsv'),
+                        expected: '| ID | Notes |\n| --- | --- |\n| A-01 | before<br><br>after |'
+                    },
+                    {
+                        name: 'a quoted tab stays inside one cell',
+                        tsv: fixture('quoted-tab.tsv'),
+                        expected: '| ID | Notes |\n| --- | --- |\n| A-01 | left\tright |'
+                    },
+                    {
+                        name: 'doubled quotes decode to one quote inside a cell',
+                        tsv: fixture('escaped-quotes.tsv'),
+                        expected: '| ID | Quote |\n| --- | --- |\n| A-01 | He said "ready" |'
+                    },
+                    {
+                        name: 'leading, interior, and trailing empty cells remain present',
+                        tsv: fixture('empty-cells.tsv'),
+                        expected: '| A | B | C | D |\n| --- | --- | --- | --- |\n|  | value |  | (no value) |\n| last |  | here |  |'
+                    },
+                    {
+                        name: 'a pipe in an unquoted cell is escaped for Markdown',
+                        tsv: fixture('pipe-cell.tsv'),
+                        expected: '| Label | Value |\n| --- | --- |\n| separator | left \\| right |'
+                    },
+                    {
+                        name: 'a one-column TSV becomes a one-column table',
+                        tsv: fixture('one-column.tsv'),
+                        expected: '| Name |\n| --- |\n| Widget |\n| Gadget |'
+                    },
+                    {
+                        name: 'a wide TSV retains all sample columns and its first record',
+                        tsv: fixture('many-columns.tsv'),
+                        expected: '| ID | C1 | C2 | C3 | C4 | C5 | C6 | C7 | C8 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| ROW-001 | V001-1 | V001-2 | V001-3 | V001-4 | V001-5 | V001-6 | V001-7 | V001-8 |'
+                    },
+                    {
+                        name: 'a header-only TSV still creates a separator row',
+                        tsv: 'ID\tName\tStatus',
+                        expected: '| ID | Name | Status |\n| --- | --- | --- |'
+                    },
+                    {
+                        name: 'an unquoted blank record remains an empty table row',
+                        tsv: fixture('blank-row.tsv'),
+                        expected: '| ID | Value |\n| --- | --- |\n| A-01 | 1 |\n|  |  |\n| A-03 | 3 |'
+                    },
+                    {
+                        name: 'a multiline value in the first column keeps the next column aligned',
+                        tsv: fixture('multiline-first-column.tsv'),
+                        expected: '| Notes | Status |\n| --- | --- |\n| first line<br>second line | open |'
+                    },
+                    {
+                        name: 'a multiline value in the last column keeps the previous column aligned',
+                        tsv: fixture('multiline-last-column.tsv'),
+                        expected: '| ID | Notes |\n| --- | --- |\n| A-01 | first line<br>second line |'
+                    },
+                    {
+                        name: 'a newline at the start of a quoted cell is preserved',
+                        tsv: fixture('multiline-leading-break.tsv'),
+                        expected: '| ID | Notes |\n| --- | --- |\n| A-01 | <br>starts here |'
+                    },
+                    {
+                        name: 'a newline at the end of a quoted cell is preserved',
+                        tsv: fixture('multiline-trailing-break.tsv'),
+                        expected: '| ID | Notes |\n| --- | --- |\n| A-01 | ends here<br> |'
+                    },
+                    {
+                        name: 'multiple blank lines inside one cell preserve every break',
+                        tsv: fixture('multiline-many-breaks.tsv'),
+                        expected: '| ID | Notes |\n| --- | --- |\n| A-01 | before<br><br>middle<br><br>after |'
+                    },
+                    {
+                        name: 'an explicitly quoted empty cell remains empty',
+                        tsv: fixture('empty-quoted-cell.tsv'),
+                        expected: '| ID | Name | Status |\n| --- | --- | --- |\n| A-01 |  | active |'
+                    },
+                    {
+                        name: 'escaped quotes at both cell boundaries are decoded',
+                        tsv: fixture('quote-boundaries.tsv'),
+                        expected: '| ID | Quote |\n| --- | --- |\n| A-01 | "ready" |'
+                    },
+                    {
+                        name: 'rows of different widths are padded to the widest row',
+                        tsv: fixture('ragged-rows.tsv'),
+                        expected: '| A | B | C |  |\n| --- | --- | --- | --- |\n| first | 1 |  |  |\n| second | 2 | 3 | 4 |'
+                    },
+                    {
+                        name: 'leading and trailing spaces inside cell values are retained',
+                        tsv: fixture('whitespace.tsv'),
+                        expected: '| Key | Value |\n| --- | --- |\n|  padded  |  trailing |'
+                    },
+                    {
+                        name: 'mixed CRLF and LF record separators are accepted',
+                        tsv: basic.replace(/\n/g, '\r\n').replace('A-01\tWidget\t3\r\n', 'A-01\tWidget\t3\n'),
+                        expected: '| ID | Name | Count |\n| --- | --- | --- |\n| A-01 | Widget | 3 |\n| A-02 | Gadget | 0 |'
+                    },
+                    {
+                        name: 'lone CR record separators are accepted',
+                        tsv: basic.replace(/\n/g, '\r'),
+                        expected: '| ID | Name | Count |\n| --- | --- | --- |\n| A-01 | Widget | 3 |\n| A-02 | Gadget | 0 |'
+                    }
+                ];
+
+                for (const sample of samples) {
+                    expect(applyMarkdownTableTsv('', { from: 0, to: 0 }, sample.tsv)?.text, sample.name).toContain(sample.expected);
+                }
+            });
+
+        it('retains 50 data records in every TSV fixture',
+            () => {
+                /** Fixtureと期待行数を対応付け、貼り付け結果でレコード落ちを検出する。 */
+                const samples = [
+                    { name: 'basic multiple rows', file: 'basic-multiple-rows.tsv', rows: 50 },
+                    { name: 'quoted multiline cells', file: 'multiline-cell-patterns.tsv', rows: 50 },
+                    { name: 'multiline blank lines', file: 'multiline-empty-line.tsv', rows: 50 },
+                    { name: 'quoted tabs', file: 'quoted-tab.tsv', rows: 50 },
+                    { name: 'escaped quotes', file: 'escaped-quotes.tsv', rows: 50 },
+                    { name: 'empty cell positions', file: 'empty-cells.tsv', rows: 50 },
+                    { name: 'pipe cells', file: 'pipe-cell.tsv', rows: 50 },
+                    { name: 'one-column rows', file: 'one-column.tsv', rows: 50 },
+                    { name: 'blank record among data rows', file: 'blank-row.tsv', rows: 51 },
+                    { name: 'multiline first column', file: 'multiline-first-column.tsv', rows: 50 },
+                    { name: 'multiline last column', file: 'multiline-last-column.tsv', rows: 50 },
+                    { name: 'leading line breaks', file: 'multiline-leading-break.tsv', rows: 50 },
+                    { name: 'trailing line breaks', file: 'multiline-trailing-break.tsv', rows: 50 },
+                    { name: 'multiple consecutive line breaks', file: 'multiline-many-breaks.tsv', rows: 50 },
+                    { name: 'quoted empty cells', file: 'empty-quoted-cell.tsv', rows: 50 },
+                    { name: 'quotes at cell boundaries', file: 'quote-boundaries.tsv', rows: 50 },
+                    { name: 'rows with different widths', file: 'ragged-rows.tsv', rows: 50 },
+                    { name: 'whitespace in cells', file: 'whitespace.tsv', rows: 50 },
+                    { name: 'wide rows', file: 'many-columns.tsv', rows: 50 }
+                ];
+
+                for (const sample of samples) {
+                    const tsv = readFileSync(path.join(__dirname, 'fixtures', 'clipboard-tsv', sample.file), 'utf8');
+                    const output = applyMarkdownTableTsv('', { from: 0, to: 0 }, tsv)?.text;
+                    const rows = output?.split(/\r\n|\r|\n/) ?? [];
+                    expect(rows, sample.name).toHaveLength(sample.rows + 2);
+                }
             });
 
         it('expands Markdown tables when TSV has more rows or columns',

@@ -248,13 +248,11 @@ export const RIBBON_DEFINITIONS: RibbonDefinitions = {
                         id: "rows",
                         label: { kind: "message", path: "ribbon.labels.rows" },
                         min: 2,
-                        max: 50,
                     },
                     {
                         id: "columns",
                         label: { kind: "message", path: "ribbon.labels.columns" },
                         min: 1,
-                        max: 20,
                     },
                 ],
             },

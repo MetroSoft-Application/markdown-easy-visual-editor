@@ -1671,14 +1671,6 @@ export interface Messages {
              */
             tableRequired: string;
             /**
-             * 引数を補間し、利用者へ状態や結果を伝えるローカライズ済み文言を組み立てる。
-             * @param rows - 表編集で許可する最大行数。
-             * @param columns - 表編集で許可する最大列数。
-
-             */
-            rowColumnLimit: (rows: number, columns: number) => string;
-
-            /**
              * 表示項目「copied」の文言として表示するローカライズ済み文言。
              */
             copied: string;
@@ -2656,12 +2648,6 @@ function createMessages(language: SupportedLanguage): Messages {
                 tableRequired: raw.app.tableEditor.tableRequired,
 
 
-                rowColumnLimit: /**
-                 * 引数を補間し、利用者へ状態や結果を伝えるローカライズ済み文言を組み立てる。
-                 * @param rows - 表編集で許可する最大行数。
-                 * @param columns - 表編集で許可する最大列数。
-                 * 引数を補間し、利用者へ状態や結果を伝えるローカライズ済み文言を組み立てる。
-                 */ (rows: number, columns: number) => text('app.tableEditor.rowColumnLimit', { rows, columns }),
                 copied: raw.app.tableEditor.copied,
                 sourceEditorClosed: raw.app.tableEditor.sourceEditorClosed,
                 documentChanged: raw.app.tableEditor.documentChanged,

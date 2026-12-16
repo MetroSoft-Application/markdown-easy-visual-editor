@@ -42,12 +42,14 @@ import type {
 } from "../../shared/protocol";
 import {
   applyMarkdownTableAction,
+  applyMarkdownTableRows,
   applyMarkdownTableTsv,
   collectDiagnostics,
   createTableMarkdown,
   getOutline,
   imageMarkdown,
   isMarkdownCodeFencePosition,
+  isMarkdownTableClipboard,
   markdownTableToTsv,
   sortDiagnostics,
   summarizeDiagnostics,
@@ -56,6 +58,7 @@ import {
   type TextSelection,
 } from "../../shared/markdown";
 import { drawioImageMarkdown } from "../../shared/drawioSvg";
+import { readClipboardHtmlTable } from "../clipboardHtmlTable";
 import {
   normalizeOutputPresetValues,
   resolveOutputPresetState,
@@ -3329,12 +3332,20 @@ export function App(): React.JSX.Element {
 
   /**
    * Webviewルートのイベントまたはメッセージを受け取り、状態を更新する。
-   * @param event - CodeMirror本文への貼り付け内容を検査するclipboard event。
+   * @param event - 表データを画像より先に判定してCodeMirror本文へ貼り付けるclipboard event。
    */
   async function handlePaste(event: ClipboardEvent): Promise<void> {
     if (!isEditingEnabled(mode, splitView)) return;
     const target = event.target;
     if (!(target instanceof Element) || !target.closest(".cm-content")) return;
+    const html = event.clipboardData?.getData("text/html");
+    const editor = getActiveEditor();
+    const plainText = event.clipboardData?.getData("text/plain") ?? "";
+    const hasTableClipboard = isMarkdownTableClipboard(
+      html ?? "",
+      plainText,
+      Array.from(event.clipboardData?.types ?? []),
+    );
     const items = Array.from(event.clipboardData?.items ?? []);
     const imageFiles = items
       .filter(
@@ -3360,36 +3371,17 @@ export function App(): React.JSX.Element {
          */
         (file): file is File => Boolean(file),
       );
-    if (imageFiles.length) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!isTextileDocument) await saveImageFiles(imageFiles);
-      return;
-    }
-    const html = event.clipboardData?.getData("text/html");
-    const editor = getActiveEditor();
-    const plainText = event.clipboardData?.getData("text/plain") ?? "";
-    const hasHtmlTable = /<table\b[^>]*>[\s\S]*<\/table>/i.test(html ?? "");
-    const hasTsvMime = Array.from(event.clipboardData?.types ?? []).some(
-      /**
-
-       * @param type - Clipboard APIが報告したクリップボード項目のMIME type。
-       */
-      (type) => type === "text/tab-separated-values" || type === "text/tsv",
-    );
-    const hasTableClipboard =
-      hasHtmlTable || (!html && (hasTsvMime || plainText.includes("\t")));
     if (
       !isTextileDocument &&
       editor &&
       hasTableClipboard &&
       !isMarkdownCodeFencePosition(localTextRef.current, editor.getSelection())
     ) {
-      const edit = applyMarkdownTableTsv(
-        localTextRef.current,
-        editor.getSelection(),
-        plainText,
-      );
+      const selection = editor.getSelection();
+      const htmlRows = readClipboardHtmlTable(html ?? "");
+      const edit = htmlRows
+        ? applyMarkdownTableRows(localTextRef.current, selection, htmlRows)
+        : applyMarkdownTableTsv(localTextRef.current, selection, plainText);
       event.preventDefault();
       event.stopImmediatePropagation();
       if (edit) {
@@ -3397,6 +3389,12 @@ export function App(): React.JSX.Element {
       } else {
         setToast(messages.app.toast.cannotPasteTsv);
       }
+      return;
+    }
+    if (imageFiles.length && !hasTableClipboard) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!isTextileDocument) await saveImageFiles(imageFiles);
       return;
     }
     if (html && editor && !isTextileDocument) {

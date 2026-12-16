@@ -14,7 +14,7 @@
  * - この変換器はtextile-jsとMarkedの解釈を規則として再現したもので、描画器との細かな違いを取りこぼし得る。
  *   そのため呼び出し側は変換前後を実際の描画器で描画して比べ（webview/markdown/previewEquivalence）、変換の誤りを見つける。
  * - 変換後の文書をTextile（またはMarkdown）として描画した結果が、変換前の描画と同じ構造になることを優先する。
- *   そのためTextile→Markdownでは段落内の単一改行を強制改行（行末のバックスラッシュ）に写し、
+ *   そのためTextile→Markdownでは段落内の単一改行を強制改行（行末のバックスラッシュ）に、表セル内改行を`<br>`に写し、
  *   Markdown→Textileでは段落内のソフト改行を空白で連結する。
  */
 
@@ -555,6 +555,15 @@ function segmentInline(text: string, matchers: readonly RegExp[]): InlineSegment
 
 /** HTMLの開始・終了タグ、またはコメント。属性値内の`>`は考慮しない。 */
 const HTML_TAG = /<(?:!--[\s\S]*?--|\/?[A-Za-z][\w-]*(?:\s+[^<>]*?)?\/?)>/;
+
+/** Textile表のセル内改行へ置き換える単純なHTML改行タグ。 */
+const MARKDOWN_TABLE_BREAK = /^<br\s*\/?>$/i;
+
+/**
+ * Textile表の連続改行を空行で分割しないための通常空白の文字参照。
+ * Markdownへ戻すときは、改行だけの行にあるこの値を取り除く。
+ */
+const TEXTILE_TABLE_EMPTY_LINE = '&#32;';
 
 /**
  * Textileのインラインコード。`@…@`はtextile-jsと同じく前後の文字が境界条件を満たす場合だけコードになる。
@@ -1260,8 +1269,8 @@ function startsWithParagraphBreakingHtml(line: string, forcedParagraph: boolean)
 }
 
 /**
- * Textile表の1行を解析する。
- * @param line - 表行。
+ * Textile表の論理行を解析する。セル内の物理改行は本文に含めて保持する。
+ * @param line - 物理改行を含む表行。
  * @returns セル一覧（ヘッダー種別・配置・本文）。結合セルなど変換できない行はundefined。
  */
 function parseTextileTableRow(line: string): Array<{ header: boolean; align?: 'left' | 'center' | 'right'; text: string }> | undefined {
@@ -1281,7 +1290,9 @@ function parseTextileTableRow(line: string): Array<{ header: boolean; align?: 'l
             else if (modifiers[1].includes('=')) align = 'center';
             cell = cell.slice(modifiers[0].length);
         }
-        parsed.push({ header, align, text: cell.trim() });
+        // 複数物理行セルの先頭・末尾改行は表示内容なので残し、セル端の横方向の整形空白だけを除く。
+        const text = /[\r\n]/.test(cell) ? cell.replace(/^[ \t]+|[ \t]+$/g, '') : cell.trim();
+        parsed.push({ header, align, text });
     }
     return parsed;
 }
@@ -1390,19 +1401,31 @@ export function convertTextileToMarkdown(source: string): string {
     /**
      * 指定行から始まるTextile表を読み、Markdown表として出力できれば出力する。
      * @param start - 表の最初の行番号。
-     * @returns 表として処理した行数。変換できない表（ヘッダーなし・結合セル・属性行）は0。
+     * @returns 表として処理した物理行数。ヘッダーなし・結合セルなどMarkdown表にできない場合は0。行属性は報告後に外す。
      */
     function convertTable(start: number): number {
         let end = start;
+        const tableRows: string[] = [];
         // 行の属性（style・class・配置）はMarkdownの表に書けないため、外して報告し、表の構造は残す。
-        while (end < lines.length && (TEXTILE_TABLE_ROW.test(lines[end]) || TEXTILE_TABLE_ROW_ATTRIBUTES.test(lines[end]))) {
+        while (end < lines.length) {
+            if (!TEXTILE_TABLE_ROW.test(lines[end]) && !TEXTILE_TABLE_ROW_ATTRIBUTES.test(lines[end]) && !/^\s*\|/.test(lines[end])) break;
             if (TEXTILE_TABLE_ROW_ATTRIBUTES.test(lines[end])) {
                 reportUnsupported(end);
                 lines[end] = lines[end].replace(TEXTILE_TABLE_ROW_ATTRIBUTES, '$1');
             }
-            end += 1;
+            let row = lines[end];
+            let rowEnd = end;
+            // Markdown→Textileがセル内改行を実改行で出力するため、閉じる`|`までを1行として読む。
+            while (!row.trimEnd().endsWith('|')) {
+                const next = rowEnd + 1;
+                if (next >= lines.length || !lines[next].trim() || TEXTILE_TABLE_ROW_ATTRIBUTES.test(lines[next])) return 0;
+                row += `${eols[rowEnd]}${lines[next]}`;
+                rowEnd = next;
+            }
+            tableRows.push(row);
+            end = rowEnd + 1;
         }
-        const rows = lines.slice(start, end).map(parseTextileTableRow);
+        const rows = tableRows.map(parseTextileTableRow);
         if (rows.some((row) => row === undefined)) return 0;
         const parsedRows = rows as NonNullable<(typeof rows)[number]>[];
         const header = parsedRows[0];
@@ -1413,8 +1436,19 @@ export function convertTextileToMarkdown(source: string): string {
             aligns.push(parsedRows.map((row) => row[column]?.align).find((align) => align !== undefined));
         }
         const output: string[] = [];
+        /**
+         * 表セルの不可視改行マーカーを戻し、本文の物理改行をMarkdownの`<br>`へ変換する。
+         * @param row - 変換済みのTextile行。
+         * @returns Markdown表の行。
+         */
         const renderRow = (row: NonNullable<(typeof rows)[number]>): string =>
-            `| ${Array.from({ length: columnCount }, (_, column) => convertTextileInline(row[column]?.text ?? '', footnoteIds).replace(/\|/g, '\\|')).join(' | ')} |`;
+            `| ${Array.from({ length: columnCount }, (_, column) => {
+                const cellText = row[column]?.text ?? '';
+                const text = cellText.includes(TEXTILE_TABLE_EMPTY_LINE)
+                    ? cellText.replace(/^&#32;(?=\r\n|\r|\n)/, '').replace(/(\r\n|\r|\n)&#32;(?=\r\n|\r|\n)/g, '$1')
+                    : cellText;
+                return convertTextileInline(text, footnoteIds).replace(/\r\n|\r|\n/g, '<br>').replace(/\|/g, '\\|');
+            }).join(' | ')} |`;
         output.push(renderRow(header));
         output.push(`| ${aligns.map((align) => align === 'center' ? ':---:' : align === 'right' ? '---:' : align === 'left' ? ':---' : '---').join(' | ')} |`);
         for (const row of parsedRows.slice(1)) output.push(renderRow(row));
@@ -1803,19 +1837,22 @@ export function convertTextileToMarkdown(source: string): string {
             continue;
         }
 
-        if (TEXTILE_TABLE_ROW.test(line) && !state.inParagraph) {
+        if ((TEXTILE_TABLE_ROW.test(line) || /^\s*\|/.test(line)) && !state.inParagraph) {
             endBlock();
             const consumed = convertTable(index);
             if (consumed > 0) {
                 index += consumed;
                 continue;
             }
-            // 変換できない表はTextile行のまま残す（Markdown文書内でもTextile表として描画される）。
-            while (index < lines.length && TEXTILE_TABLE_ROW.test(lines[index])) {
-                writer.push(lines[index], eols[index]);
-                index += 1;
+            if (TEXTILE_TABLE_ROW.test(line)) {
+                // 変換できない表はTextile行のまま残す（Markdown文書内でもTextile表として描画される）。
+                while (index < lines.length && TEXTILE_TABLE_ROW.test(lines[index])) {
+                    writer.push(lines[index], eols[index]);
+                    index += 1;
+                }
+                continue;
             }
-            continue;
+            // 末尾`|`がない物理行はセルの続きとして表変換を試み、失敗時は通常段落として既存どおり退避する。
         }
 
         // 通常の段落行（または段落・リスト項目・引用の継続行）
@@ -2021,13 +2058,21 @@ const LINK_DESTINATION = String.raw`(?:[^\s()]|\([^\s()]*\))+`;
 
 /**
  * Markdown→Textileのインライン変換。コード・HTMLタグ・数式は無変換で残す。
+ * 表セルモードでは、未エスケープの`<br>`だけをTextileのセル内改行へ置き換える。
  * インライン数式はTextileで描画されないため、変換できない記法として報告する。
  * @param text - Markdown本文の1行。
+ * @param replaceHtmlBreaks - 表セル内の未エスケープHTML改行を実改行へ変換する場合はtrue。既定値はfalse。
  * @returns Textileのインライン記法に書き換えた本文。
  */
-function convertMarkdownInline(text: string): string {
+function convertMarkdownInline(text: string, replaceHtmlBreaks = false): string {
+    // 既存の分割でコードやHTMLを保護し、表セルの改行タグも同じ走査で置き換える。
     return segmentInline(text, [MARKDOWN_INLINE_CODE, MARKDOWN_AUTOLINK, MARKDOWN_INLINE_MATH, HTML_TAG]).map((segment) => {
         if (segment.kind === 'verbatim') {
+            if (replaceHtmlBreaks && MARKDOWN_TABLE_BREAK.test(segment.value)) {
+                let backslashCount = 0;
+                for (let index = segment.start - 1; index >= 0 && text[index] === '\\'; index -= 1) backslashCount += 1;
+                if (backslashCount % 2 === 0) return '\n';
+            }
             // インライン数式はTextileに記法がないため、記法として解釈されない範囲（`==$…$==`）に原文のまま書く。
             // 数式が`==`を含むと範囲がそこで終わるため、変換できない記法として報告する。
             if (segment.value.startsWith('$')) {
@@ -2422,6 +2467,15 @@ export function convertMarkdownToTextile(source: string): string {
      */
     function inline(text: string): string {
         return replaceFootnoteReferences(convertMarkdownInline(text));
+    }
+
+    /**
+     * 表セルのインライン変換と脚注参照置換をまとめて行う。
+     * @param text - Markdown表セルの本文。
+     * @returns 未エスケープHTML改行を実改行へ置き換えたTextile本文。
+     */
+    function inlineTableCell(text: string): string {
+        return replaceFootnoteReferences(convertMarkdownInline(text, true));
     }
 
     /**
@@ -2916,7 +2970,24 @@ export function convertMarkdownToTextile(source: string): string {
             const header = splitRow(line);
             const aligns = splitRow(lines[index + 1]).map((cell) => cell.startsWith(':') && cell.endsWith(':') ? '=' : cell.endsWith(':') ? '>' : cell.startsWith(':') ? '<' : '');
             // Textileの表はコードの中でも`|`でセルを区切るため、セル内容の`|`は文字参照にする。
-            const cellText = (cell: string): string => inline(cell).replace(/\|/g, '&#124;');
+            // Textileは表セル内の実改行を描画できるため、既存のインライン分割でコードとエスケープを保って置き換える。
+            /**
+             * 先頭・連続改行が表を閉じないよう空行だけに通常空白の文字参照を置き、セル内の縦棒も保護する。
+             * @param cell - Markdown表の1セル。
+             * @returns Textile表で同じ改行構造を描ける本文。
+             */
+            const cellText = (cell: string): string => {
+                let text = inlineTableCell(cell);
+                if (text.startsWith('\n') || text.includes('\n\n')) {
+                    const lines = text.split('\n');
+                    if (lines[0] === '') lines[0] = TEXTILE_TABLE_EMPTY_LINE;
+                    for (let line = 1; line < lines.length - 1; line += 1) {
+                        if (lines[line] === '') lines[line] = TEXTILE_TABLE_EMPTY_LINE;
+                    }
+                    text = lines.join('\n');
+                }
+                return text.replace(/\|/g, '&#124;');
+            };
             const output = [`|${header.map((cell, column) => `_${aligns[column] ?? ''}. ${cellText(cell)}`).join('|')}|`];
             let end = index + 2;
             while (end < lines.length && lines[end].trim() && lines[end].includes('|') && !isMarkdownBlockStart(lines[end])) {

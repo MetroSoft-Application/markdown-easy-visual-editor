@@ -612,27 +612,27 @@ export function clearBlockFormatting(source: string, selection: TextSelection): 
 
 /**
  * 指定行列数のMarkdown表を見出し行、区切り行、空行で生成する。
- * @param rows - 表の本文行数。許容範囲外の値は2から50へ制限する。
- * @param columns - 表の列数。許容範囲外の値は1から20へ制限する。
+ * @param rows - 表の合計行数。有限値は整数化後に最小2とし、無効値は既定値3へ正規化する。
+ * @param columns - 表の列数。有限値は整数化後に最小1とし、無効値は既定値3へ正規化する。
  * @returns 見出し行、区切り行、空の本文行を含むMarkdown表。
  */
 export function createTableMarkdown(rows = 3, columns = 3): string {
-    // 行数と列数を許容範囲へ収め、見出し・区切り・空の本文行から表を生成する。
-    const safeRows = Math.max(2, Math.min(rows, 50));
-    const safeColumns = Math.max(1, Math.min(columns, 20));
-    const header = `| ${Array.from({ length: safeColumns },
+    // 行数と列数を整数化し、Markdown表として成立する最小寸法を保つ。
+    const rowCount = Number.isFinite(rows) ? Math.max(2, Math.trunc(rows)) : 3;
+    const columnCount = Number.isFinite(columns) ? Math.max(1, Math.trunc(columns)) : 3;
+    const header = `| ${Array.from({ length: columnCount },
 
         (_, i) => `列${i + 1}`).join(' | ')} |`;
-    const divider = `| ${Array.from({ length: safeColumns },
+    const divider = `| ${Array.from({ length: columnCount },
         /**
          * Markdown表の列数分、区切り行のセルを作成する。
          */
         () => '---').join(' | ')} |`;
     const body = Array.from(
-        { length: safeRows - 1 },
+        { length: rowCount - 1 },
 
 
-        () => `| ${Array.from({ length: safeColumns },
+        () => `| ${Array.from({ length: columnCount },
             /**
              * Markdown表の列数分、空の本文セルを作成する。
              */
@@ -1002,11 +1002,25 @@ export function applyMarkdownTableTsv(
     selection: TextSelection,
     tsv: string
 ): SourceEdit | undefined {
+    return applyMarkdownTableRows(markdown, selection, parseTsv(tsv));
+}
+
+/**
+ * 解析済みの表セル行列を選択したMarkdown表へ反映する。
+ * @param markdown - 解析・編集の対象となるMarkdown本文。
+ * @param selection - 表編集を適用するMarkdown本文内のUTF-16選択範囲。
+ * @param pastedRows - TSVまたはHTML表から抽出したセル行列。セル内改行は文字列内に保持する。
+ * @returns 行列を表本文へ反映する編集範囲と置換後テキスト。対象表がない場合はundefined。
+ */
+export function applyMarkdownTableRows(
+    markdown: string,
+    selection: TextSelection,
+    pastedRows: string[][]
+): SourceEdit | undefined {
     const from = Math.min(selection.from, selection.to);
     const to = Math.max(selection.from, selection.to);
     if (isMarkdownCodeFencePosition(markdown, selection)) return undefined;
     const table = parseMarkdownTable(markdown, { from, to: from });
-    const pastedRows = parseTsv(tsv);
     if (!pastedRows.length || !pastedRows.some(
         /**
 
@@ -1014,9 +1028,9 @@ export function applyMarkdownTableTsv(
          */
         (row) => row.length)) return undefined;
 
-    if (!table) return insertMarkdownTableFromTsv(markdown, selection, pastedRows);
+    if (!table) return insertMarkdownTableFromRows(markdown, selection, pastedRows);
     const tableEnd = table.lineStarts[table.endLine] + table.lines[table.endLine].length;
-    if (to > tableEnd) return insertMarkdownTableFromTsv(markdown, selection, pastedRows);
+    if (to > tableEnd) return insertMarkdownTableFromRows(markdown, selection, pastedRows);
     if (table.separatorLine === findLineIndex(table.lineStarts, from)) return undefined;
 
     const rows = table.rows.map(
@@ -1028,13 +1042,14 @@ export function applyMarkdownTableTsv(
         (row) => row.slice());
     const separator = table.separator.slice();
     const requiredRows = table.rowIndex + pastedRows.length;
-    const requiredColumns = table.columnIndex + Math.max(...pastedRows.map(
+    const requiredColumns = table.columnIndex + pastedRows.reduce(
         /**
-         * 各行からlengthを取り出して一覧化する。
-         * @param row - 行のlengthを参照する走査対象。
-         * @returns lengthを取り出した変換結果の一覧。
+         * 全行から最大列数を求め、貼り付け行数に比例して引数配列を展開しない。
+         * @param maximum - これまでの最大列数。
+         * @param row - 列数を確認する貼り付け行。
+         * @returns ここまでで最大の列数。
          */
-        (row) => row.length));
+        (maximum, row) => Math.max(maximum, row.length), 0);
     while (rows.length < requiredRows) rows.push(Array.from({ length: separator.length },
         /**
          * 不足している表行の各セルを空文字で初期化する。
@@ -1050,6 +1065,20 @@ export function applyMarkdownTableTsv(
         }
     }
     return renderMarkdownTableEdit(markdown, table, rows, separator, table.rowIndex, table.columnIndex);
+}
+
+/**
+ * HTMLまたはプレーンテキストからクリップボード内容が表貼り付けか判定する。
+ * @param html - クリップボードのHTML形式。表要素がある場合に表として扱う。
+ * @param plainText - TSV形式を含むクリップボードのプレーンテキスト。
+ * @param clipboardTypes - Clipboard APIが報告したMIME type一覧。
+ * @returns HTML表、TSV MIME、タブ区切りのいずれかがある場合はtrue。
+ */
+export function isMarkdownTableClipboard(html: string, plainText: string, clipboardTypes: readonly string[]): boolean {
+    const hasHtmlTable = /<table\b[^>]*>[\s\S]*<\/table>/i.test(html);
+    const hasTsvMime = clipboardTypes.some(
+        (type) => type === 'text/tab-separated-values' || type === 'text/tsv');
+    return hasHtmlTable || hasTsvMime || plainText.includes('\t');
 }
 
 /**
@@ -1071,13 +1100,13 @@ export function isMarkdownCodeFencePosition(markdown: string, selection: TextSel
 }
 
 /**
- * TSVの各行をMarkdown表として、選択範囲の先頭へ挿入する。
+ * 表セル行列をMarkdown表として、選択範囲の先頭へ挿入する。
  * @param markdown - 解析・編集・変換の対象となるMarkdown本文。
- * @param selection - TSV表を挿入または貼り付ける本文内のUTF-16範囲。
- * @param rows - TSVから解析した表セル文字列の行列。
+ * @param selection - 表を挿入または貼り付ける本文内のUTF-16範囲。
+ * @param rows - 挿入する表セル文字列の行列。
  * @returns 表を挿入した本文と、挿入した表の選択範囲。
  */
-function insertMarkdownTableFromTsv(markdown: string, selection: TextSelection, rows: string[][]): SourceEdit {
+function insertMarkdownTableFromRows(markdown: string, selection: TextSelection, rows: string[][]): SourceEdit {
     const eol = markdown.match(/\r\n|\r|\n/)?.[0] ?? '\n';
     const from = Math.max(0, Math.min(selection.from, selection.to));
     const to = Math.min(markdown.length, Math.max(selection.from, selection.to));

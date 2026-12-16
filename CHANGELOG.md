@@ -106,3 +106,8 @@
 ## 2.1.7
 
 - Added Convert to draw.io to Mermaid previews to replace them with a .drawio.svg.
+
+## 2.1.8
+
+- Preserved multiline spreadsheet cells on paste.
+- Preserved multiline table cells when converting between Markdown and Textile.
