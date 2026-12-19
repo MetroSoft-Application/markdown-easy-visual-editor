@@ -6,6 +6,7 @@ import type {
   DocxExportSettings,
   EditorMode,
   HtmlExportOptions,
+  XlsxExportSettings,
 } from "../../shared/protocol";
 import type { Messages } from "../../shared/messages";
 import type { OutputPreset } from "../../shared/outputPresets";
@@ -176,6 +177,9 @@ interface Props {
   /** DOCX出力グループのチェック状態と、DOCX出力ボタンが送る設定。 */
   docxOptions: DocxExportSettings;
 
+  /** XLSX出力グループのチェック状態と、XLSX出力ボタンが送る設定。 */
+  xlsxOptions: XlsxExportSettings;
+
   /**
    * リボンで読み書きするリソースの場所。
    */
@@ -212,6 +216,12 @@ interface Props {
    * @param enabled 保存時にダイアログを省略するかどうか。
    */
   onDocxSaveWithoutDialogChange: (enabled: boolean) => void;
+
+  /**
+   * XLSXの保存先ダイアログ設定を変更し、親コンポーネントへ反映する。
+   * @param enabled 保存時にダイアログを省略するかどうか。
+   */
+  onXlsxSaveWithoutDialogChange: (enabled: boolean) => void;
   /**
    * リボン操作をHostへ送り、登録済みコマンドの実行を依頼する。
    * @param command - Hostへ送信するリボンコマンド。
@@ -237,6 +247,7 @@ interface Props {
  * @param outputPresetModified 表示中のプリセットから設定を変えているか。
  * @param onOutputPresetSelect 保存した印刷設定を選んだ場合の操作。
  * @param docxOptions DOCX出力の保存設定。
+ * @param xlsxOptions XLSX出力の保存設定。
  * @param imageDirectory ローカル画像を保存するディレクトリ。
  * @param editorFontFamily 本文編集面に使うフォント名。
  * @param previewFontFamily プレビューに使うフォント名。
@@ -244,6 +255,7 @@ interface Props {
  * @param onHtmlOptionsChange HTML出力設定の変更を親へ通知する処理。
  * @param onPdfSaveWithoutDialogChange PDF保存ダイアログ設定の変更を親へ通知する処理。
  * @param onDocxSaveWithoutDialogChange DOCX保存ダイアログ設定の変更を親へ通知する処理。
+ * @param onXlsxSaveWithoutDialogChange XLSX保存ダイアログ設定の変更を親へ通知する処理。
  * @param onCommand 選択された編集または出力コマンドを親へ通知する処理。
  * @returns タブ・設定欄・コマンドボタンを含むリボン。
  */
@@ -263,6 +275,7 @@ export function Ribbon({
   outputPresetModified,
   onOutputPresetSelect,
   docxOptions,
+  xlsxOptions,
   imageDirectory,
   editorFontFamily,
   previewFontFamily,
@@ -270,6 +283,7 @@ export function Ribbon({
   onHtmlOptionsChange,
   onPdfSaveWithoutDialogChange,
   onDocxSaveWithoutDialogChange,
+  onXlsxSaveWithoutDialogChange,
   onCommand,
 }: Props): React.JSX.Element {
   const [tab, setTab] = useState<RibbonTabId>(RIBBON_LAYOUT.tabs[0].id);
@@ -328,6 +342,7 @@ export function Ribbon({
     outputPresetModified,
     onOutputPresetSelect,
     docxOptions,
+    xlsxOptions,
     imageDirectory,
     editorFontFamily,
     previewFontFamily,
@@ -335,6 +350,7 @@ export function Ribbon({
     onHtmlOptionsChange,
     onPdfSaveWithoutDialogChange,
     onDocxSaveWithoutDialogChange,
+    onXlsxSaveWithoutDialogChange,
     onCommand,
     tableRows,
     setTableRows,

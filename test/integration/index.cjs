@@ -22,14 +22,14 @@ const path = require('node:path');
  */
 const vscode = require('vscode');
 /**
- * DOCX出力（ZIP）の本文XMLを展開して検査するため、Deflateの展開に使う。
+ * DOCX・XLSX出力（ZIP）の本文XMLを展開して検査するため、Deflateの展開に使う。
  */
 const zlib = require('node:zlib');
 
 /**
- * DOCX（ZIP）が書き終わったかを判定する。書き込み途中のファイルを読んで誤判定しないよう、
+ * DOCX・XLSX（ZIP）が書き終わったかを判定する。書き込み途中のファイルを読んで誤判定しないよう、
  * ファイル末尾付近にZIPの終端レコードがある場合だけ完了とみなす。
- * @param {string} file - 出力されるDOCXのパス。
+ * @param {string} file - 出力されるDOCXまたはXLSXのパス。
  * @returns {Promise<boolean>} 終端レコードまで書き込まれていればtrue。ファイルがない場合はfalse。
  */
 async function docxIsComplete(file) {
@@ -43,8 +43,8 @@ async function docxIsComplete(file) {
 /**
  * ZIPの中央ディレクトリから指定名のエントリを探し、展開した内容を返す。
  * DOCXはデータディスクリプター付きで書かれることがあり、ローカルヘッダーのサイズが0になり得るため中央ディレクトリを使う。
- * @param {Buffer} zip - ZIP（DOCX）ファイルの内容。
- * @param {string} name - 取り出すエントリ名（例: word/document.xml）。
+ * @param {Buffer} zip - ZIP（DOCXまたはXLSX）ファイルの内容。
+ * @param {string} name - 取り出すエントリ名（例: word/document.xml、xl/worksheets/sheet1.xml）。
  * @returns {Buffer | undefined} 展開した内容。エントリがない場合はundefined。
  * @throws ZIPの終端レコードがない、または未対応の圧縮方式の場合。
  */
@@ -329,6 +329,20 @@ async function run() {
     assert.match(documentXml.toString('utf8'), /<w:shd [^>]*w:fill="DDE3EA"[^>]*\/>(?:(?!<\/w:r>)[\s\S])*<w:t[^>]*>inline<\/w:t>/,
       'DOCX出力のインラインコードに網掛けがありません。');
 
+    // XLSX出力: 同梱した出力エンジン（0.3.5以降、docx-extract.jsを共用）で、最新の本文を持つExcel方眼紙を書くこと。
+    // DOCXと別のコマンド・別の拡張子で出力され、DOCXのファイルを上書きしないことも確かめる。
+    const xlsxPath = markdownPath.replace(/\.md$/i, '.xlsx');
+    await vscode.commands.executeCommand('markdownEasyVisualEditor.exportXlsx', uri);
+    await waitFor(
+    async () => docxIsComplete(xlsxPath), 'XLSX出力が完了しませんでした。', 60_000);
+    const xlsx = await fs.readFile(xlsxPath);
+    assert.equal(xlsx.readUInt32LE(0), 0x04034b50, 'XLSX出力がZIP形式（PK\x03\x04）ではありません。');
+    const sheetXml = readZipEntry(xlsx, 'xl/worksheets/sheet1.xml');
+    assert.ok(sheetXml, 'XLSX出力にxl/worksheets/sheet1.xmlがありません。');
+    assert.match(sheetXml.toString('utf8'), /保存確認/, 'XLSX出力へ最新の本文が反映されませんでした。');
+    assert.ok((await fs.readFile(docxPath)).equals(docx),
+      'XLSX出力がDOCX出力のファイルを書き換えました。');
+
     await new Promise(
     /**
      * 遅延処理の完了または失敗を待機側へ通知する。
@@ -456,6 +470,18 @@ async function run() {
       assert.ok(frontMatterHeaderXml, 'ヘッダーを設定したDOCX出力にword/header1.xmlがありません。');
       assert.match(frontMatterHeaderXml.toString('utf8'), /H \{title\} \{date\}/,
         'ヘッダーの{title}・{date}が展開され、印刷プレビューと一致しません。');
+      // XLSXも同じヘッダー設定を受け取り、{title}・{date}を展開せずシートのヘッダー（oddHeader）へ書くこと。
+      const frontMatterXlsxPath = frontMatterPath.replace(/\.md$/i, '.xlsx');
+      await vscode.commands.executeCommand('markdownEasyVisualEditor.exportXlsx', frontMatterUri);
+      await waitFor(
+        async () => docxIsComplete(frontMatterXlsxPath),
+        'front matter付き文書のXLSX出力が完了しませんでした。',
+        60_000,
+      );
+      const frontMatterSheetXml = readZipEntry(await fs.readFile(frontMatterXlsxPath), 'xl/worksheets/sheet1.xml');
+      assert.ok(frontMatterSheetXml, 'front matter付き文書のXLSX出力にxl/worksheets/sheet1.xmlがありません。');
+      assert.match(frontMatterSheetXml.toString('utf8'), /<oddHeader>[^<]*H \{title\} \{date\}<\/oddHeader>/,
+        'XLSXヘッダーの{title}・{date}が展開され、印刷プレビューと一致しません。');
       // PDFも同じ共通経路でfront matterを本文として描画すること（本文の検査は下でpdfjsを読み込んでから行う）。
       const frontMatterPdfPath = frontMatterPath.replace(/\.md$/i, '.pdf');
       await vscode.commands.executeCommand('markdownEasyVisualEditor.exportPdf', frontMatterUri);

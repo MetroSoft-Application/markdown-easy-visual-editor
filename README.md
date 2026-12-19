@@ -28,13 +28,14 @@ View the live preview beside it as you edit.
 - Preview and export your document as a PDF.
 - Export to HTML. Set options for images and linked Markdown.
 - Export an editable Word document (DOCX). It uses native Word equations.
+- Export an Excel worksheet (XLSX) on a grid of small square cells. Deeper headings, lists, and quotes start further right.
 - Right-click selected source text. Attach that file range to the Copilot Chat view.
 
 ## Requirements
 
 - Visual Studio Code 1.106 or later.
 - A local, saved Markdown document for image insertion.
-- A trusted VS Code workspace for PDF, HTML, and DOCX export.
+- A trusted VS Code workspace for PDF, HTML, DOCX, and XLSX export.
 
 ## Get started
 
@@ -157,7 +158,7 @@ Press `Alt+Enter` inside a table cell to insert a line break in that cell.
 Open the same Markdown file in a regular text editor. It opens beside the visual editor. Toggle the outline or adjust the layout.
 
 Choose **Heading numbers** for numbers like `1.`, `1.1`, and `1.1.1`. They appear in the preview, print preview, PDF, and HTML.\
-The source and heading links stay the same. DOCX and Marp have no heading numbers.
+The source and heading links stay the same. DOCX, XLSX, and Marp have no heading numbers.
 
 **From H1** numbers every heading. **From H2** starts at H2 and leaves H1 as the title. A skipped level appears as `0`, as in `1.0.1` for H3 directly after H1.
 
@@ -428,7 +429,7 @@ p. A paragraph with *strong*, +inserted+, and @inline code@.
      Use **⋯** to overwrite, rename, or delete a preset. It also imports and exports JSON.
    - Add as many regex rules and replacements as needed.\
      They change text in PDF previews.\
-     They also change PDF, HTML, and DOCX output. The source stays the same.
+     They also change PDF, HTML, DOCX, and XLSX output. The source stays the same.
    - Body matches can span inline formatting.\
      They stop at paragraphs, line breaks, or links.
 3. Choose **Print preview** to review the result.
@@ -444,6 +445,8 @@ p. A paragraph with *strong*, +inserted+, and @inline code@.
   ![demo4](./resources/demo4.gif)
 
   ![Preflight check control and unresolved local references](./resources/readme-preflight-clean.png)
+- `author`, `description`, and `keywords` in the opening YAML front matter become the PDF's Author, Subject, and Keywords.\
+  Remove them before you share the PDF if they should stay private.
 - PDF export needs a trusted workspace and Edge or Chrome. The extension tries Edge first.\
   If neither is found, set the executable path here:
   - **Markdown Easy Visual Editor: PDF Browser Path**
@@ -490,6 +493,28 @@ DOCX and PDF share the same requirements. Both need a trusted workspace. Both ne
 
 ![Page 1 of the generated DOCX, rendered by LibreOffice Writer](./resources/readme-docx-output.png)
 
+## Export to XLSX
+
+The **XLSX** group is on the **Export** tab. It saves the document as one Excel worksheet on a grid of small square cells.
+
+1. Open the **Export** tab.
+2. Open **Print settings**. Set page size, orientation, and margins.\
+   Set the header, footer, and replacement rules. XLSX and PDF share these settings.
+3. In the **XLSX** group, find **Export directly to same folder**. Leave it on to save beside the source Markdown file. Turn it off to choose a destination.
+4. Choose **Export XLSX**.
+5. Choose **Open** in the completion notification. The app associated with `.xlsx` opens the file.
+
+![XLSX export options](./resources/readme-xlsx-export-options.png)
+
+Each paragraph is one row. Each heading level, and each level of list or quote nesting, starts one column further right.\
+Each table row is one row. Images, Mermaid diagrams, and equations are placed as pictures.\
+Line height and paragraph spacing do not apply because rows have a fixed height. Marp exports as a regular document.\
+A cell holds one link, so only the first link on a line or in a table cell is kept. If content is lost or an image is missing, the completion notification becomes a warning. It shows the number of warnings and up to three of them.\
+Text that runs past the right edge of the print area is cut off on paper. This does not cause a warning. Check the result before you share it.\
+XLSX and PDF share the same requirements. Both need a trusted workspace. Both need Microsoft Edge or Google Chrome.
+
+![The generated XLSX in LibreOffice Calc, with deeper headings and list items starting further right](./resources/readme-xlsx-output.png)
+
 ## Export from the VS Code Explorer
 
 You can export a `.md` or `.markdown` file directly from the VS Code Explorer:
@@ -499,16 +524,17 @@ You can export a `.md` or `.markdown` file directly from the VS Code Explorer:
    - **Markdown Easy Visual Editor: Export PDF**
    - **Markdown Easy Visual Editor: Export HTML**
    - **Markdown Easy Visual Editor: Export DOCX**
+   - **Markdown Easy Visual Editor: Export XLSX**
 
 The extension opens the file if needed. Export waits for the editor and preview.\
-Explorer and the **Export** tab generate the same PDF, HTML, and DOCX output.
+Explorer and the **Export** tab generate the same PDF, HTML, DOCX, and XLSX output.
 
-The export uses the same defaults as the editor UI. It saves beside the source Markdown file by default. Output names are `<name>.pdf`, `<name>.html`, and `<name>.docx`.
+The export uses the same defaults as the editor UI. It saves beside the source Markdown file by default. Output names are `<name>.pdf`, `<name>.html`, `<name>.docx`, and `<name>.xlsx`.
 
 ## Settings
 
 Use the editor's **Settings** tab for the image path. You can set separate editor and preview fonts.\
-Mermaid font size is shared by preview, HTML, PDF, and DOCX.\
+Mermaid font size is shared by preview, HTML, PDF, DOCX, and XLSX.\
 For all options, search VS Code settings for:
 
 **Markdown Easy Visual Editor**
@@ -524,7 +550,7 @@ For all options, search VS Code settings for:
 | **Remote&nbsp;Images: Enabled** | Show remote images in preview | Enabled |
 | **Links:&nbsp;Update On&nbsp;File&nbsp;Move** | Relative links on move or rename<br>Ask, always, or never | Ask |
 | **Mermaid: Theme** | Preview theme for Mermaid | Auto |
-| **Mermaid: Font Size** | Shared size for preview<br>and HTML, PDF, DOCX | `16` px |
+| **Mermaid: Font Size** | Shared size for preview<br>and HTML, PDF, DOCX, XLSX | `16` px |
 | **PDF:&nbsp;Browser Path** | Edge or Chrome path<br>when auto-detect fails | Automatic detection |
 | **Preview:&nbsp;Heading Numbering** | Number from H1 or H2<br>Preview, print preview, PDF, HTML<br>Also on the **View** tab | Off |
 

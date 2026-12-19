@@ -138,9 +138,21 @@ export const RIBBON_DEFINITIONS: RibbonDefinitions = {
             label: { kind: "message", path: "ribbon.groups.theme" },
         },
         presets: { label: { kind: "message", path: "ribbon.labels.outputPreset" } },
-        pdf: { label: { kind: "message", path: "ribbon.groups.pdf" } },
+        // 4 個を 2 段 × 2 列に固定し、1 段目だけが長く 2 段目の右に余白が残る折り返しを避ける（styles.css の .ribbon-two-row-group）。
+        pdf: {
+            label: { kind: "message", path: "ribbon.groups.pdf" },
+            className: "ribbon-two-row-group",
+        },
         html: { label: { kind: "message", path: "ribbon.groups.html" } },
-        docx: { label: { kind: "message", path: "ribbon.groups.docx" } },
+        // 「同じフォルダへ直接出力」と出力ボタンを縦に積み、出力タブの横幅を広げない（styles.css の .ribbon-stacked-group）。
+        docx: {
+            label: { kind: "message", path: "ribbon.groups.docx" },
+            className: "ribbon-stacked-group",
+        },
+        xlsx: {
+            label: { kind: "message", path: "ribbon.groups.xlsx" },
+            className: "ribbon-stacked-group",
+        },
         inspection: {
             label: { kind: "message", path: "ribbon.groups.inspection" },
         },
@@ -466,6 +478,12 @@ export const RIBBON_DEFINITIONS: RibbonDefinitions = {
         },
         exportDocx: {
             label: { kind: "message", path: "ribbon.labels.exportDocx" },
+        },
+        xlsxSaveWithoutDialog: {
+            label: { kind: "message", path: "ribbon.labels.saveWithoutDialog" },
+        },
+        exportXlsx: {
+            label: { kind: "message", path: "ribbon.labels.exportXlsx" },
         },
         preflight: {
             label: { kind: "message", path: "ribbon.labels.preflight" },

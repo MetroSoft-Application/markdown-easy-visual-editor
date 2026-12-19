@@ -956,6 +956,14 @@ export const RIBBON_IMPLEMENTATIONS: Record<
     ({ onCommand, docxOptions }) =>
       onCommand({ type: "exportDocx", options: docxOptions }),
   ),
+  xlsxSaveWithoutDialog: xlsxOption(),
+  exportXlsx: button(
+    /**
+     * リボンボタンのクリック時に、現在のXLSX出力設定を添えて出力コマンドを通知する。
+     */
+    ({ onCommand, xlsxOptions }) =>
+      onCommand({ type: "exportXlsx", options: xlsxOptions }),
+  ),
   preflight: button(
     /**
      * リボンボタンのクリック時に編集コマンドを通知する。
@@ -1490,6 +1498,33 @@ function docxOption(): RibbonControlImplementation {
              */
             (event) =>
               context.onDocxSaveWithoutDialogChange(event.currentTarget.checked)
+          }
+        />
+        <span>{resolveLabel(definition.label)}</span>
+      </label>
+    ),
+  );
+}
+
+/** ExportタブのXLSXグループに、保存ダイアログ省略を切り替えるチェック項目を作る。 */
+function xlsxOption(): RibbonControlImplementation {
+  return control(
+    /** コンテキストのXLSX保存値と定義ラベルから、ラベル付きのチェックボックスを組み立てる。
+     * @param context - 現在のXLSX出力設定と変更通知処理を持つリボンコンテキスト。
+     * @param definition - この設定チェック項目のリボン定義。
+     * @param resolveLabel - ラベル定義を表示文字列へ解決する関数。
+     */
+    (context, definition, resolveLabel) => (
+      <label className="ribbon-checkbox">
+        <input
+          type="checkbox"
+          checked={context.xlsxOptions.saveWithoutDialog}
+          onChange={
+            /** 入力状態を親のXLSX出力設定へ渡す。
+             * @param event - チェックボックスの値が変わったReact入力イベント。
+             */
+            (event) =>
+              context.onXlsxSaveWithoutDialogChange(event.currentTarget.checked)
           }
         />
         <span>{resolveLabel(definition.label)}</span>

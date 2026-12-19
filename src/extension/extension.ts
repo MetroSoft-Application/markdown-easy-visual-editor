@@ -18,11 +18,14 @@ import {
     DEFAULT_HTML_EXPORT_SETTINGS,
     DEFAULT_PDF_OPTIONS,
     DEFAULT_MERMAID_FONT_SIZE,
+    DEFAULT_XLSX_EXPORT_SETTINGS,
     normalizeMermaidFontSize,
     normalizeDocxExportSettings,
     normalizeHtmlExportSettings,
     normalizePdfOptions,
+    normalizeXlsxExportSettings,
     type DocxExportSettings,
+    type XlsxExportSettings,
     type HostToWebviewMessage,
     type ImagePayload,
     type HtmlExportSettings,
@@ -101,7 +104,7 @@ import { isMarpMarkdown } from '../shared/marpFrontMatter';
 import type { MarpFrontMatterParser } from '../shared/marpFrontMatter';
 import { hasMermaidFence } from '../shared/markdownFence';
 import { acquirePdfBrowser, closePdfBrowser, renderPdf } from './pdf';
-import { exportWithEngine } from './exportEngine';
+import { exportWithEngine, summarizeExportWarnings } from './exportEngine';
 import { normalizeHeadingNumberingMode } from '../shared/headingNumbering';
 import { closePeleRenderer, PeleRendererUnavailableError, preparePeleRenderer, renderPeleMermaid } from './peleMermaid';
 import { MAX_MERMAID_IMAGE_BYTES, resolveMermaidImageSources } from './mermaidImages';
@@ -253,7 +256,7 @@ interface ChangeHistoryEntry {
 /**
  * 拡張機能で扱う値の種類と境界を表す型。
  */
-type ExportCommand = 'exportPdf' | 'exportHtml' | 'exportDocx';
+type ExportCommand = 'exportPdf' | 'exportHtml' | 'exportDocx' | 'exportXlsx';
 
 /**
  * Webviewのready完了または失敗を通知するコールバックを保持する。
@@ -423,6 +426,11 @@ export function activate(context: vscode.ExtensionContext): void {
              * @param uri - 出力対象Markdown文書のURI。未指定時はアクティブWebviewへ転送する。
              */
             (uri?: vscode.Uri) => provider.exportFromUri('exportDocx', uri)),
+        vscode.commands.registerCommand('markdownEasyVisualEditor.exportXlsx',
+            /**
+             * @param uri - 出力対象Markdown文書のURI。未指定時はアクティブWebviewへ転送する。
+             */
+            (uri?: vscode.Uri) => provider.exportFromUri('exportXlsx', uri)),
         vscode.commands.registerCommand('markdownEasyVisualEditor.previewHtml',
             async (uri?: vscode.Uri) => {
                 const target = uri ?? vscode.window.activeTextEditor?.document.uri;
@@ -896,8 +904,8 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
     }
 
     /**
-     * 指定文書またはアクティブWebviewへPDF/HTML/DOCX出力コマンドを転送する。
-     * @param command - Webviewへ転送するPDF・HTML・DOCXのいずれかの出力コマンド。
+     * 指定文書またはアクティブWebviewへPDF/HTML/DOCX/XLSX出力コマンドを転送する。
+     * @param command - Webviewへ転送するPDF・HTML・DOCX・XLSXのいずれかの出力コマンド。
      * @param uri - 出力対象のMarkdownまたはTextile文書URI。未指定時はアクティブWebviewへ転送する。
      */
     async exportFromUri(command: ExportCommand, uri?: vscode.Uri): Promise<void> {
@@ -1477,6 +1485,15 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                         this.broadcastSettings();
                     }
                     return;
+                case 'setXlsxOptions':
+                    {
+                        const options = normalizeXlsxExportSettings(message.options);
+                        await this.updateGlobalConfiguration([
+                            [GLOBAL_CONFIGURATION_KEYS.xlsx.saveWithoutDialog, options.saveWithoutDialog]
+                        ]);
+                        this.broadcastSettings();
+                    }
+                    return;
                 case 'saveOutputPreset':
                     await this.queueOutputPresetMutation(() => this.saveOutputPreset(message.name, message.values, message.presetId));
                     this.broadcastSettings();
@@ -1683,6 +1700,56 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                         void vscode.window.showInformationMessage(messages.host.docxExported(target.fsPath), messages.host.open).then(
                             /**
                              * DOCX出力後に「開く」が選ばれたら、OSの関連付けアプリ（Word等）で開く。
+                             * @param choice - 選択された操作。通知を閉じた場合はundefined。
+                             */
+                            (choice) => {
+                                if (choice === messages.host.open) void vscode.env.openExternal(target);
+                            });
+                    } else {
+                        this.post(panel, {
+                            type: 'operationFailed',
+                            requestId: message.requestId,
+                            message: this.getMessages().host.saveCanceled
+                        });
+                    }
+                    return;
+                }
+                case 'exportXlsx': {
+                    // ローカル画像の読込とブラウザー起動を伴うため、PDF/HTML/DOCXと同じく信頼済みワークスペースに限る。
+                    if (!vscode.workspace.isTrusted) {
+                        throw new Error(this.getMessages().host.xlsxTrustRequired);
+                    }
+                    const snapshot = await this.verifyExportSnapshot(document, message);
+                    const result = await vscode.window.withProgress(
+                        {
+                            location: vscode.ProgressLocation.Notification,
+                            title: this.getMessages().host.xlsxProgress, cancellable: false
+                        },
+                        () => exportWithEngine({
+                            documentUri: document.uri,
+                            markdown: snapshot.markdown,
+                            format: 'xlsx',
+                            rendering: snapshot.rendering,
+                            editorTheme: message.editorTheme ?? 'dark',
+                            // PDF出力と同じく、Webviewが要求時点で固定した印刷設定で組版する。
+                            pdfOptions: message.pdfOptions,
+                            xlsxOptions: normalizeXlsxExportSettings(message.options)
+                        })
+                    );
+                    if (result) {
+                        const target = result.target;
+                        this.post(panel, { type: 'xlsxExported', requestId: message.requestId, path: target.fsPath });
+                        const messages = this.getMessages();
+                        // セルに収まらず落とした内容があれば、成功通知の代わりに警告通知で件数と要約を示す（出力は残す）。
+                        const warningSummary = summarizeExportWarnings(result.warnings);
+                        const notice = warningSummary.count
+                            ? vscode.window.showWarningMessage(
+                                messages.host.xlsxExportedWithWarnings(target.fsPath, warningSummary.count, warningSummary.summary),
+                                messages.host.open)
+                            : vscode.window.showInformationMessage(messages.host.xlsxExported(target.fsPath), messages.host.open);
+                        void notice.then(
+                            /**
+                             * XLSX出力後に「開く」が選ばれたら、OSの関連付けアプリ（Excel等）で開く。
                              * @param choice - 選択された操作。通知を閉じた場合はundefined。
                              */
                             (choice) => {
@@ -2953,7 +3020,7 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
      */
     private async verifyExportSnapshot(
         document: vscode.TextDocument,
-        message: Extract<WebviewToHostMessage, { type: 'exportPdf' | 'exportHtml' | 'exportDocx' }>
+        message: Extract<WebviewToHostMessage, { type: 'exportPdf' | 'exportHtml' | 'exportDocx' | 'exportXlsx' }>
     ): Promise<{ markdown: string; rendering: ExportRenderSnapshot }> {
         if (typeof message.markdown !== 'string' ||
             !Number.isInteger(message.documentVersion) || !message.rendering) {
@@ -3091,7 +3158,7 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
 
     /**
      * 保存した印刷設定を適用する。印刷設定パネルの項目（PDF設定）だけを書き、フォント（プレビューと共通）・
-     * テーマ・HTML・DOCX の設定と「同じフォルダへ直接出力」は変えない。
+     * テーマ・HTML・DOCX・XLSX の設定と「同じフォルダへ直接出力」は変えない。
      */
     private async applyOutputPreset(id: string): Promise<void> {
         const preset = this.getOutputPresets().find((item) => item.id === id);
@@ -3202,6 +3269,7 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
             pdfOptions: this.getPdfOptions(config),
             htmlOptions: this.getHtmlOptions(config),
             docxOptions: this.getDocxOptions(config),
+            xlsxOptions: this.getXlsxOptions(config),
             outputPresets: this.getOutputPresets(),
             workspaceTrusted: vscode.workspace.isTrusted,
             startupProbe: this.startupBenchmarkEnabled || undefined
@@ -3319,6 +3387,24 @@ export class MarkdownEasyVisualEditorProvider implements vscode.CustomTextEditor
                 GLOBAL_CONFIGURATION_KEYS.docx.saveWithoutDialog,
                 undefined,
                 DEFAULT_DOCX_EXPORT_SETTINGS.saveWithoutDialog
+            )
+        });
+    }
+
+    /**
+     * global設定と既定値からXLSX出力設定を組み立てる。XLSXは新設の設定のため、旧globalStateからの移行値はない。
+     * @param config XLSX出力設定を読むmarkdownEasyVisualEditor構成。省略時はglobal構成を使う。
+     * @returns 保存ダイアログを省略するかを含むXLSX出力設定。settings.jsonへ手で書かれた型違いの値は既定値へ戻す。
+     */
+    private getXlsxOptions(
+        config = vscode.workspace.getConfiguration('markdownEasyVisualEditor')
+    ): XlsxExportSettings {
+        return normalizeXlsxExportSettings({
+            saveWithoutDialog: this.getGlobalSetting<unknown>(
+                config,
+                GLOBAL_CONFIGURATION_KEYS.xlsx.saveWithoutDialog,
+                undefined,
+                DEFAULT_XLSX_EXPORT_SETTINGS.saveWithoutDialog
             )
         });
     }

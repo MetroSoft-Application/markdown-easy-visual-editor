@@ -1,5 +1,5 @@
 /**
- * @fileoverview Extension HostがHTML/DOCX出力設定を読み込み、Webviewへ通知し、更新値を保存する経路と、出力要求の完了・キャンセル処理を検証する。
+ * @fileoverview Extension HostがHTML/DOCX/XLSX出力設定を読み込み、Webviewへ通知し、更新値を保存する経路と、出力要求の完了・キャンセル処理を検証する。
  */
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -93,6 +93,7 @@ const vscodeMock = vi.hoisted(
             event,
             clipboardWriteText: vi.fn(async (_value: string) => undefined),
             showInformationMessage: vi.fn(async (..._args: any[]): Promise<any> => undefined),
+            showWarningMessage: vi.fn(async (..._args: any[]): Promise<any> => undefined),
             withProgress: vi.fn(async (_options: unknown, task: () => Promise<unknown>) => task()),
             openExternal: vi.fn(async (_uri: unknown) => true),
             getConfiguration: vi.fn(
@@ -125,6 +126,7 @@ vi.mock('vscode',
         window: {
             showErrorMessage: vi.fn(),
             showInformationMessage: vscodeMock.showInformationMessage,
+            showWarningMessage: vscodeMock.showWarningMessage,
             withProgress: vscodeMock.withProgress,
             showTextDocument: vscodeMock.showTextDocument,
             get activeTextEditor() { return vscodeMock.activeTextEditor; },
@@ -151,6 +153,8 @@ vi.mock('vscode',
 /** 保存要求だけが独立エンジンを呼び、HTMLプレビューには影響しないことを確認する。 */
 const exportEngineMock = vi.hoisted(() => ({
     exportWithEngine: vi.fn(async (..._args: any[]): Promise<any> => undefined),
+    // 要約の作り方はexportEngineの単体テストで検査する。ここでは通知の文言に警告本文が入ることだけを見る。
+    summarizeExportWarnings: vi.fn((warnings: readonly string[]) => ({ count: warnings.length, summary: warnings.join(' / ') })),
 }));
 vi.mock('../src/extension/exportEngine', () => exportEngineMock);
 
@@ -275,6 +279,8 @@ afterEach(
         vscodeMock.clipboardWriteText.mockClear();
         vscodeMock.showInformationMessage.mockReset();
         vscodeMock.showInformationMessage.mockResolvedValue(undefined);
+        vscodeMock.showWarningMessage.mockReset();
+        vscodeMock.showWarningMessage.mockResolvedValue(undefined);
         vscodeMock.withProgress.mockReset();
         vscodeMock.withProgress.mockImplementation(async (_options: unknown, task: () => Promise<unknown>) => task());
         vscodeMock.openExternal.mockReset();
@@ -982,5 +988,152 @@ describe('DOCX export in the extension host', () => {
             vscodeMock.configurationValues.set('docx.saveWithoutDialog', 'no');
             const provider = new MarkdownEasyVisualEditorProvider(createContext());
             expect((provider as any).getSettings(createDocument()).docxOptions).toEqual({ saveWithoutDialog: true });
+        });
+});
+
+/**
+ * XLSX（Excel方眼紙）出力のHost経路を検証する。
+ * 仕様: 出力エンジンへxlsx形式・要求時点の印刷設定・正規化したXLSX設定を渡し、完了をWebviewへ返す。
+ * 「開く」はOSの関連付けアプリで開き、キャンセルは保存キャンセルとして返す。設定はDOCXと独立したグローバル設定に保存する。
+ * 回帰リスク: 古い文書版での出力成功、DOCX用の完了メッセージや設定キーの誤用、設定の保存漏れ。
+ */
+describe('XLSX export in the extension host', () => {
+    /** exportXlsx要求の共通部分。印刷設定はWebviewが要求時点で固定した値を送る。 */
+    const xlsxRequest = (requestId: string, markdown: string, extra: Record<string, unknown> = {}) => ({
+        type: 'exportXlsx',
+        requestId,
+        markdown,
+        documentVersion: 1,
+        rendering: { renderFormat: 'mixed', mermaidTheme: 'auto', mermaidFontSize: 16,
+            fontFamily: 'sans-serif', remoteImagesEnabled: false, language: 'en' },
+        editorTheme: 'light',
+        options: { saveWithoutDialog: false },
+        pdfOptions: { format: 'A3', orientation: 'landscape', margins: { top: 5, right: 6, bottom: 7, left: 8 },
+            header: 'H', footer: 'F', textReplacements: [{ pattern: 'a', replacement: 'b' }], saveWithoutDialog: true },
+        ...extra,
+    });
+
+    it('passes the xlsx format, request print settings, and XLSX options to the engine and opens the file externally',
+        async () => {
+            const provider = new MarkdownEasyVisualEditorProvider(createContext());
+            const document = createDocument('file:///workspace/root/source.md');
+            document.getText = () => '# Section';
+            const panel = addPanel(provider, document);
+            const target = vscodeMock.file('/workspace/root/source.xlsx');
+            exportEngineMock.exportWithEngine.mockResolvedValue({ target, paths: [target], warnings: [] });
+            vscodeMock.showInformationMessage.mockImplementation(async (_message, openAction) => openAction);
+
+            await (provider as any).handleMessage(document, panel, xlsxRequest('xlsx-open', '# Section'));
+
+            expect(exportEngineMock.exportWithEngine).toHaveBeenCalledOnce();
+            const request = exportEngineMock.exportWithEngine.mock.calls[0][0];
+            expect(request.format).toBe('xlsx');
+            expect(request.markdown).toBe('# Section');
+            expect(request.editorTheme).toBe('light');
+            expect(request.xlsxOptions).toEqual({ saveWithoutDialog: false });
+            expect(request.docxOptions).toBeUndefined();
+            expect(request.pdfOptions.format).toBe('A3');
+            expect(request.pdfOptions.orientation).toBe('landscape');
+            expect(request.pdfOptions.textReplacements).toEqual([{ pattern: 'a', replacement: 'b' }]);
+            expect(panel.webview.postMessage).toHaveBeenCalledWith({
+                type: 'xlsxExported', requestId: 'xlsx-open', path: '/workspace/root/source.xlsx'
+            });
+            expect(panel.webview.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'docxExported' }));
+            await vi.waitFor(() => expect(vscodeMock.openExternal).toHaveBeenCalledWith(target));
+            expect(htmlPreviewMock.openHtmlPreview).not.toHaveBeenCalled();
+        });
+
+    // エンジンが内容を落とした（2つ目以降のリンク、欠けた画像など）ときは、成功通知の代わりに件数と要約を警告通知で示す。
+    // 出力したファイルは残し、Webviewへの完了通知と「開く」の動作は成功時と同じにする。
+    it('shows engine warnings as a warning notification that still offers Open',
+        async () => {
+            const provider = new MarkdownEasyVisualEditorProvider(createContext());
+            const document = createDocument('file:///workspace/root/source.md');
+            document.getText = () => '# Section';
+            const panel = addPanel(provider, document);
+            const target = vscodeMock.file('/workspace/root/source.xlsx');
+            const warnings = ['A line has more than one link; only the first link was kept because an Excel cell holds one hyperlink.',
+                'Local file "missing.png" could not be read.'];
+            exportEngineMock.exportWithEngine.mockResolvedValue({ target, paths: [target], warnings });
+            vscodeMock.showWarningMessage.mockImplementation(async (_message, openAction) => openAction);
+
+            await (provider as any).handleMessage(document, panel, xlsxRequest('xlsx-warn', '# Section'));
+
+            expect(panel.webview.postMessage).toHaveBeenCalledWith({
+                type: 'xlsxExported', requestId: 'xlsx-warn', path: '/workspace/root/source.xlsx'
+            });
+            expect(vscodeMock.showInformationMessage).not.toHaveBeenCalled();
+            expect(vscodeMock.showWarningMessage).toHaveBeenCalledOnce();
+            const [notice, action] = vscodeMock.showWarningMessage.mock.calls[0];
+            expect(notice).toContain('/workspace/root/source.xlsx');
+            expect(notice).toContain('2');
+            expect(notice).toContain(warnings[0]);
+            expect(notice).toContain(warnings[1]);
+            expect(action).toBe('Open');
+            await vi.waitFor(() => expect(vscodeMock.openExternal).toHaveBeenCalledWith(target));
+        });
+
+    it('reports a canceled save dialog as a failed request without a completion message',
+        async () => {
+            const provider = new MarkdownEasyVisualEditorProvider(createContext());
+            const document = createDocument('file:///workspace/root/source.md');
+            document.getText = () => '# Section';
+            const panel = addPanel(provider, document);
+            exportEngineMock.exportWithEngine.mockResolvedValue(undefined);
+
+            await (provider as any).handleMessage(document, panel, xlsxRequest('xlsx-cancel', '# Section'));
+
+            expect(panel.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({
+                type: 'operationFailed', requestId: 'xlsx-cancel'
+            }));
+            expect(panel.webview.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'xlsxExported' }));
+            expect(vscodeMock.showInformationMessage).not.toHaveBeenCalled();
+        });
+
+    it('rejects a snapshot that no longer matches the Host document',
+        async () => {
+            const provider = new MarkdownEasyVisualEditorProvider(createContext());
+            const document = createDocument('file:///workspace/root/source.md');
+            document.getText = () => '# Newer';
+            const panel = addPanel(provider, document);
+
+            await (provider as any).handleMessage(document, panel, xlsxRequest('xlsx-stale', '# Older'));
+
+            expect(exportEngineMock.exportWithEngine).not.toHaveBeenCalled();
+            expect(panel.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({
+                type: 'operationFailed', requestId: 'xlsx-stale'
+            }));
+        });
+
+    it('persists, broadcasts, and reloads the global XLSX save-dialog choice without touching DOCX',
+        async () => {
+            const provider = new MarkdownEasyVisualEditorProvider(createContext());
+            await (provider as any).globalSettingsMigration;
+            const document = createDocument();
+            const panel = addPanel(provider, document);
+            expect((provider as any).getSettings(document).xlsxOptions).toEqual({ saveWithoutDialog: true });
+
+            await (provider as any).handleMessage(document, panel, {
+                type: 'setXlsxOptions', options: { saveWithoutDialog: false }
+            });
+
+            expect(vscodeMock.configurationValues.get('xlsx.saveWithoutDialog')).toBe(false);
+            const notification = panel.webview.postMessage.mock.calls.at(-1)?.[0];
+            expect(notification.settings.xlsxOptions).toEqual({ saveWithoutDialog: false });
+            expect(notification.settings.docxOptions).toEqual({ saveWithoutDialog: true });
+            const nextProvider = new MarkdownEasyVisualEditorProvider(createContext());
+            expect((nextProvider as any).getSettings(createDocument('file:///workspace/other.md')).xlsxOptions)
+                .toEqual({ saveWithoutDialog: false });
+            // 他の出力形式の保存ダイアログ設定は変えない。
+            expect(vscodeMock.configurationValues.has('docx.saveWithoutDialog')).toBe(false);
+            expect(vscodeMock.configurationValues.has('html.saveWithoutDialog')).toBe(false);
+            expect(vscodeMock.configurationValues.has('pdf.saveWithoutDialog')).toBe(false);
+        });
+
+    it('falls back to the default when settings.json holds a non-boolean XLSX value',
+        async () => {
+            vscodeMock.configurationValues.set('xlsx.saveWithoutDialog', 'no');
+            const provider = new MarkdownEasyVisualEditorProvider(createContext());
+            expect((provider as any).getSettings(createDocument()).xlsxOptions).toEqual({ saveWithoutDialog: true });
         });
 });

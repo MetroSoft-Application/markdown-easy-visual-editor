@@ -161,6 +161,10 @@ export const RIBBON_LAYOUT: RibbonLayoutDefinition = {
                     itemIds: ["docxSaveWithoutDialog", "exportDocx"],
                 },
                 {
+                    id: "xlsx",
+                    itemIds: ["xlsxSaveWithoutDialog", "exportXlsx"],
+                },
+                {
                     id: "inspection",
                     itemIds: ["preflight"],
                 },

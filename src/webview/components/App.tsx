@@ -16,6 +16,7 @@ import { gfm as turndownGfm } from "turndown-plugin-gfm";
 import {
   DEFAULT_DOCX_EXPORT_SETTINGS,
   DEFAULT_HTML_EXPORT_SETTINGS,
+  DEFAULT_XLSX_EXPORT_SETTINGS,
   DEFAULT_HTML_EXPORT_OPTIONS,
   DEFAULT_PDF_OPTIONS,
   DEFAULT_MERMAID_FONT_SIZE,
@@ -24,10 +25,12 @@ import {
   normalizeDocxExportSettings,
   normalizeHtmlExportSettings,
   normalizePdfOptions,
+  normalizeXlsxExportSettings,
   isTextReplacementPatternValid,
 } from "../../shared/protocol";
 import type {
   DocxExportSettings,
+  XlsxExportSettings,
   EditorMode,
   HostToWebviewMessage,
   HtmlExportSettings,
@@ -321,6 +324,7 @@ const DEFAULT_SETTINGS: WebviewSettings = {
   pdfOptions: DEFAULT_PDF_OPTIONS,
   htmlOptions: DEFAULT_HTML_EXPORT_SETTINGS,
   docxOptions: DEFAULT_DOCX_EXPORT_SETTINGS,
+  xlsxOptions: DEFAULT_XLSX_EXPORT_SETTINGS,
   workspaceTrusted: false,
 };
 
@@ -719,6 +723,16 @@ export function App(): React.JSX.Element {
    * DOCX出力処理と設定比較が参照する最新のDOCX出力設定。
    */
   const docxOptionsRef = useRef(docxOptions);
+  /**
+   * リボンのXLSXグループに表示するXLSX出力設定。初期値はHostのbootstrap設定で、旧Host（未指定）では既定値。
+   */
+  const [xlsxOptions, setXlsxOptions] = useState<XlsxExportSettings>(() =>
+    normalizeXlsxExportSettings(bootstrap?.settings.xlsxOptions),
+  );
+  /**
+   * XLSX出力処理と設定比較が参照する最新のXLSX出力設定。
+   */
+  const xlsxOptionsRef = useRef(xlsxOptions);
   const outputPresets = settings.outputPresets ?? [];
   // 入力・スクロール時の再レンダーでは全プリセットの深い照合を繰り返さない。
   // リボンとパネルは同じ結果を表示し、「選択中なのに未保存」のような食い違いを作らない。
@@ -742,6 +756,14 @@ export function App(): React.JSX.Element {
     undefined,
   );
   docxOptionsRef.current = docxOptions;
+  /**
+   * Hostへ保存を依頼し、まだ同じ値のsettingsChangedが届いていないXLSX設定。
+   * 届くまでは古い通知で画面のチェック状態を戻さない。
+   */
+  const pendingXlsxOptionsRef = useRef<XlsxExportSettings | undefined>(
+    undefined,
+  );
+  xlsxOptionsRef.current = xlsxOptions;
   const [pdfPreview, setPdfPreview] = useState<PdfPreviewState>({
     requestId: "",
     loading: false,
@@ -844,6 +866,10 @@ export function App(): React.JSX.Element {
   const docxRequestsRef = useRef(new Set<string>());
   /** 原文のACK待ちから要求送信までの間、DOCX出力の重複開始を抑止する。 */
   const docxExportInProgressRef = useRef(false);
+  /** 応答待ちのXLSX出力要求ID。失敗通知の文言の選択と、応答待ち中の重複要求の抑止に使う。 */
+  const xlsxRequestsRef = useRef(new Set<string>());
+  /** 原文のACK待ちから要求送信までの間、XLSX出力の重複開始を抑止する。 */
+  const xlsxExportInProgressRef = useRef(false);
   const pdfPreviewRequestRef = useRef("");
   const pdfPreviewSignatureRef = useRef<string | undefined>(undefined);
   const pdfPreviewTimerRef = useRef<number | undefined>(undefined);
@@ -2250,6 +2276,9 @@ export function App(): React.JSX.Element {
           const docxFailed = message.requestId
             ? docxRequestsRef.current.delete(message.requestId)
             : false;
+          const xlsxFailed = message.requestId
+            ? xlsxRequestsRef.current.delete(message.requestId)
+            : false;
           const resourceCheckRequest = message.requestId
             ? resourceCheckRequestsRef.current.get(message.requestId)
             : undefined;
@@ -2265,6 +2294,8 @@ export function App(): React.JSX.Element {
                   ? messages.app.toast.htmlExportFailed(message.message)
                   : docxFailed
                     ? messages.app.toast.docxExportFailed(message.message)
+                  : xlsxFailed
+                    ? messages.app.toast.xlsxExportFailed(message.message)
                   : resourceCheckFailed
                     ? messages.app.toast.resourceCheckFailed(
                         message.message,
@@ -2295,6 +2326,10 @@ export function App(): React.JSX.Element {
         docxRequestsRef.current.delete(message.requestId);
         setToast(messages.app.toast.docxExported(message.path));
         return;
+      case "xlsxExported":
+        xlsxRequestsRef.current.delete(message.requestId);
+        setToast(messages.app.toast.xlsxExported(message.path));
+        return;
       case "pdfPreviewReady":
         if (isMarpDocument) return;
         if (message.requestId !== pdfPreviewRequestRef.current) return;
@@ -2317,6 +2352,8 @@ export function App(): React.JSX.Element {
           void requestHtmlExport(htmlOptions);
         if (message.command === "exportDocx")
           void requestDocxExport(docxOptionsRef.current);
+        if (message.command === "exportXlsx")
+          void requestXlsxExport(xlsxOptionsRef.current);
         if (message.command === "undo" || message.command === "redo")
           requestHistoryCommand(message.command);
         return;
@@ -2894,6 +2931,9 @@ export function App(): React.JSX.Element {
         return;
       case "exportDocx":
         void requestDocxExport(command.options);
+        return;
+      case "exportXlsx":
+        void requestXlsxExport(command.options);
         return;
       case "setImageDirectory":
         setSettings(
@@ -3695,7 +3735,7 @@ export function App(): React.JSX.Element {
     if (!preset) return;
     // 直前の PDF 設定の変更（「同じフォルダへ直接出力」を含む）は捨てずに先に送る。Host は送った順に処理するので、
     // 印刷設定の項目は続く適用で上書きされ、保存した設定に含まれない項目は直前の変更のまま残る。
-    // HTML・DOCX の保存待ちは印刷設定と関係ないので触らない。
+    // HTML・DOCX・XLSX の保存待ちは印刷設定と関係ないので触らない。
     flushPdfOptionsPersistence();
     outputPresetRequestIdRef.current += 1;
     const applyId = outputPresetRequestIdRef.current;
@@ -3934,6 +3974,43 @@ export function App(): React.JSX.Element {
       notifyOutputFailure(error);
     } finally {
       docxExportInProgressRef.current = false;
+    }
+  }
+
+  /**
+   * 最新編集のACK後に固定した原文と印刷設定をXLSX出力へ送る。
+   * 用紙・余白・ヘッダー/フッターは画面に表示中の印刷設定を使い、未保存の印刷設定もHostへ保存を依頼する。
+   * XLSXはDOCXと同じくブラウザー描画を伴い時間がかかるため、応答待ちの要求がある間は新しい要求を受け付けない
+   * （連打で同じファイルへの重複出力や保存ダイアログの連続表示を起こさないため）。
+   * リンク切れ画像の事前確認はDOCX出力と同じく行わず、出力エンジンの警告に任せる。
+   * @param options - 保存ダイアログを省略するかなどのXLSX出力設定。
+   */
+  async function requestXlsxExport(options: XlsxExportSettings): Promise<void> {
+    const pdfOptions = pdfOptionsRef.current;
+    if (!canStartOutput(pdfOptions.textReplacements)) return;
+    if (xlsxExportInProgressRef.current || xlsxRequestsRef.current.size > 0)
+      return;
+    xlsxExportInProgressRef.current = true;
+    try {
+      setToast(messages.host.xlsxProgress);
+      flushPdfOptionsPersistence();
+      const snapshot = await waitForHostExportSnapshot();
+      const requestId = createClientId();
+      xlsxRequestsRef.current.add(requestId);
+      vscode.postMessage({
+        type: "exportXlsx",
+        requestId,
+        markdown: snapshot.markdown,
+        documentVersion: snapshot.version,
+        rendering: exportRendering(),
+        editorTheme: settings.editorTheme ?? "dark",
+        options: normalizeXlsxExportSettings(options),
+        pdfOptions,
+      } satisfies WebviewToHostMessage);
+    } catch (error) {
+      notifyOutputFailure(error);
+    } finally {
+      xlsxExportInProgressRef.current = false;
     }
   }
 
@@ -4880,7 +4957,7 @@ export function App(): React.JSX.Element {
   }
 
   /**
-   * Hostから受け取った設定を画面の状態へ反映する。保存待ちのPDF・HTML・DOCX設定と、
+   * Hostから受け取った設定を画面の状態へ反映する。保存待ちのPDF・HTML・DOCX・XLSX設定と、
    * 書き込み中の保存した設定（pendingOutputPresetRef）は画面の値を優先する。
    * @param hostSettings - Hostが送った設定。置き換え前の値として lastHostSettingsRef に記録する。
    */
@@ -4954,6 +5031,24 @@ export function App(): React.JSX.Element {
     }
     docxOptionsRef.current = effectiveDocxSettings;
     setDocxOptions(effectiveDocxSettings);
+    // DOCX設定と同じく、保存待ちの値と一致する通知が届くまでは画面の値を優先する。
+    const nextXlsxSettings = normalizeXlsxExportSettings(
+      nextSettings.xlsxOptions,
+    );
+    const pendingXlsxSettings = pendingXlsxOptionsRef.current;
+    const effectiveXlsxSettings = reuseIfStructurallyEqual(
+      xlsxOptionsRef.current,
+      pendingXlsxSettings ?? nextXlsxSettings,
+    );
+    if (
+      pendingXlsxSettings &&
+      pendingXlsxSettings.saveWithoutDialog ===
+        nextXlsxSettings.saveWithoutDialog
+    ) {
+      pendingXlsxOptionsRef.current = undefined;
+    }
+    xlsxOptionsRef.current = effectiveXlsxSettings;
+    setXlsxOptions(effectiveXlsxSettings);
     // 自分の入力を保存するまでの間に届いた古いsettingsChangedで、画面の最新値を戻さない。
     const hasPendingPdfOptions =
       pdfOptionsPersistTimerRef.current !== undefined;
@@ -4971,6 +5066,7 @@ export function App(): React.JSX.Element {
       ...nextSettings,
       htmlOptions: effectiveHtmlSettings,
       docxOptions: effectiveDocxSettings,
+      xlsxOptions: effectiveXlsxSettings,
       pdfOptions: effectivePdfOptions,
     };
     setSettings(
@@ -5019,6 +5115,19 @@ export function App(): React.JSX.Element {
     setDocxOptions(nextSettings);
     pendingDocxOptionsRef.current = nextSettings;
     vscode.postMessage({ type: "setDocxOptions", options: nextSettings });
+  }
+
+  /**
+   * リボンのXLSX「保存ダイアログなし」の切替を画面へ即時反映し、値が変わった場合だけHostへ保存を依頼する。
+   * @param enabled - 保存ダイアログを省略するかどうか。
+   */
+  function handleXlsxSaveWithoutDialogChange(enabled: boolean): void {
+    if (xlsxOptionsRef.current.saveWithoutDialog === enabled) return;
+    const nextSettings: XlsxExportSettings = { saveWithoutDialog: enabled };
+    xlsxOptionsRef.current = nextSettings;
+    setXlsxOptions(nextSettings);
+    pendingXlsxOptionsRef.current = nextSettings;
+    vscode.postMessage({ type: "setXlsxOptions", options: nextSettings });
   }
 
   /**
@@ -5726,6 +5835,8 @@ export function App(): React.JSX.Element {
         onOutputPresetSelect={applyOutputPreset}
         docxOptions={docxOptions}
         onDocxSaveWithoutDialogChange={handleDocxSaveWithoutDialogChange}
+        xlsxOptions={xlsxOptions}
+        onXlsxSaveWithoutDialogChange={handleXlsxSaveWithoutDialogChange}
         imageDirectory={settings.imageDirectory}
         editorFontFamily={settings.editorFontFamily}
         previewFontFamily={settings.previewFontFamily}

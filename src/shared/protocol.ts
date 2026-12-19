@@ -500,6 +500,42 @@ export function normalizeDocxExportSettings(value: unknown): DocxExportSettings 
 }
 
 /**
+ * XLSX（Excel方眼紙）出力の永続設定。用紙・余白・ヘッダー/フッター・置換はPDF設定を共用するため、
+ * ここにはXLSX出力だけで切り替える項目だけを置く。
+ */
+export interface XlsxExportSettings {
+
+    /**
+     * trueのときは保存ダイアログを出さず、原文と同じフォルダーの同名.xlsxへ上書き保存する。
+     */
+    saveWithoutDialog: boolean;
+}
+
+/**
+ * XLSX出力の永続設定がないときに使う既定値。PDF・HTML・DOCX出力と同じく保存ダイアログを省略する。
+ */
+export const DEFAULT_XLSX_EXPORT_SETTINGS: XlsxExportSettings = {
+    saveWithoutDialog: true
+};
+
+/**
+ * XLSX出力設定を許可値へ正規化し、未指定項目へ既定値を補う。
+ * 旧Hostの設定通知（xlsxOptionsなし）や型の異なる値は例外にせず既定値へ戻す。
+ * @param value - XLSX出力設定の候補。
+ * @returns 不正値を除き、既定値を補ったXLSX出力設定。
+ */
+export function normalizeXlsxExportSettings(value: unknown): XlsxExportSettings {
+    const candidate = value && typeof value === 'object'
+        ? value as Partial<XlsxExportSettings>
+        : {};
+    return {
+        saveWithoutDialog: typeof candidate.saveWithoutDialog === 'boolean'
+            ? candidate.saveWithoutDialog
+            : DEFAULT_XLSX_EXPORT_SETTINGS.saveWithoutDialog
+    };
+}
+
+/**
  * 共有プロトコルへ渡す設定項目と既定値のデータ形状。
  */
 export interface WebviewSettings extends FontFamilySettings {
@@ -527,14 +563,14 @@ export interface WebviewSettings extends FontFamilySettings {
     /** Mermaidプレビューと出力に適用する配色テーマ。 */
     mermaidTheme: 'auto' | 'default' | 'dark' | 'neutral';
     /**
-     * プレビューとHTML/PDF/DOCX出力に共通して使うMermaid文字サイズ。旧Webview設定で未指定なら16pxを使う。
+     * プレビューとHTML/PDF/DOCX/XLSX出力に共通して使うMermaid文字サイズ。旧Webview設定で未指定なら16pxを使う。
      */
     mermaidFontSize?: number;
     /** Mermaid SVGをExtension HostのPele Workerで描画する設定。 */
     mermaidHostRendering?: boolean;
 
     /**
-     * ライト・ダークのプレビュー表示とHTML/PDF/DOCX出力に反映するエディタテーマ。未設定時はダークテーマ。
+     * ライト・ダークのプレビュー表示とHTML/PDF/DOCX/XLSX出力に反映するエディタテーマ。未設定時はダークテーマ。
      */
     editorTheme?: EditorTheme;
 
@@ -576,6 +612,10 @@ export interface WebviewSettings extends FontFamilySettings {
      * DOCX出力設定。旧Hostからの通知では未指定のため、受信側でnormalizeDocxExportSettingsにより既定値へ補う。
      */
     docxOptions?: DocxExportSettings;
+    /**
+     * XLSX出力設定。旧Hostからの通知では未指定のため、受信側でnormalizeXlsxExportSettingsにより既定値へ補う。
+     */
+    xlsxOptions?: XlsxExportSettings;
     /** ユーザーが保存した出力設定の一覧。旧Hostでは未指定のため空一覧として扱う。 */
     outputPresets?: OutputPreset[];
     /**
@@ -612,7 +652,7 @@ export interface ExportRenderSnapshot {
     /** 数式や本文の言語に使う確定済み言語。 */
     language: SupportedLanguage;
     /**
-     * 出力に付ける見出し番号。PDFとHTMLだけに適用し、DOCXは対象外。
+     * 出力に付ける見出し番号。PDFとHTMLだけに適用し、DOCX・XLSXは対象外。
      * 旧Webviewの要求では未指定のため、受信側で`off`として扱い、番号のない従来の出力にする。
      */
     headingNumbering?: HeadingNumberingMode;
@@ -1013,6 +1053,20 @@ export type HostToWebviewMessage =
     }
     | {
         /**
+         * XLSX出力の完了を返すメッセージです。失敗とキャンセルはoperationFailedで返す。
+         */
+        type: 'xlsxExported';
+        /**
+         * 対応するexportXlsx要求のID。
+         */
+        requestId: string;
+        /**
+         * 書き込んだXLSXファイルの絶対パス。
+         */
+        path: string
+    }
+    | {
+        /**
          * PDFプレビューの読み込み完了を通知するメッセージです。
          */
         type: 'pdfPreviewReady';
@@ -1085,7 +1139,7 @@ export type HostToWebviewMessage =
         /**
  * Hostで実行する挿入、出力、Undo/Redo操作の種別。
         */
-        command: 'insertImage' | 'exportPdf' | 'exportHtml' | 'exportDocx' | 'undo' | 'redo'
+        command: 'insertImage' | 'exportPdf' | 'exportHtml' | 'exportDocx' | 'exportXlsx' | 'undo' | 'redo'
     }
     | {
         /**
@@ -1397,7 +1451,7 @@ export type WebviewToHostMessage =
          */
         type: 'setMermaidFontSize';
         /**
-         * MermaidプレビューとHTML/PDF/DOCX出力に適用する文字サイズ候補（px）。Host側で範囲を正規化する。
+         * MermaidプレビューとHTML/PDF/DOCX/XLSX出力に適用する文字サイズ候補（px）。Host側で範囲を正規化する。
          */
         fontSize: number;
     }
@@ -1496,6 +1550,16 @@ export type WebviewToHostMessage =
          * 保存するDOCX出力設定。
          */
         options: DocxExportSettings
+    }
+    | {
+        /**
+         * XLSX出力設定の変更をホストへ送るメッセージです。Hostは正規化してグローバル設定へ保存する。
+         */
+        type: 'setXlsxOptions';
+        /**
+         * 保存するXLSX出力設定。
+         */
+        options: XlsxExportSettings
     }
     | {
         /** 現在の印刷設定（印刷設定パネルの項目: PDF設定。フォントは含めない）を名前を付けて保存・上書きする。 */
@@ -1657,6 +1721,40 @@ export type WebviewToHostMessage =
          * DOCX出力設定（保存ダイアログの省略）。
          */
         options: DocxExportSettings;
+
+        /**
+         * 要求時点の印刷設定。保存の遅延中でも画面に表示中の値で出力するため、Hostの保存値ではなくこの値を使う。
+         */
+        pdfOptions: PdfOptions;
+    }
+    | {
+
+        /**
+         * 現在の本文のXLSX（Excel方眼紙）出力をホストへ要求するメッセージです。
+         * 用紙・余白・ヘッダー/フッター・置換は、PDF出力と同じく要求時点の印刷設定（pdfOptions）を使う。
+         */
+        type: 'exportXlsx';
+
+        /**
+         * 非同期要求と対応する応答を照合するID。
+         */
+        requestId: string;
+        /** ACK確認後の正本文書。Hostは編集キューを待ってVS Code文書と一致することを検証する。 */
+        markdown: string;
+        /** markdownに対応するVS Code文書バージョン。 */
+        documentVersion: number;
+        /** 本文と同時に固定した出力描画設定。 */
+        rendering: ExportRenderSnapshot;
+
+        /**
+         * 見出し色を選ぶ編集テーマ。省略時はダークテーマとして扱う。
+         */
+        editorTheme?: EditorTheme;
+
+        /**
+         * XLSX出力設定（保存ダイアログの省略）。
+         */
+        options: XlsxExportSettings;
 
         /**
          * 要求時点の印刷設定。保存の遅延中でも画面に表示中の値で出力するため、Hostの保存値ではなくこの値を使う。

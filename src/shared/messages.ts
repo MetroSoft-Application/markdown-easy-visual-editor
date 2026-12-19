@@ -222,6 +222,12 @@ export interface Messages {
             docx: string;
 
             /**
+             * 出力タブのXLSX（Excel方眼紙）出力グループの見出しとして表示するローカライズ済み文言。
+             * 表のコピー・貼り付けを扱う既存の「Excel連携」グループ（excel）とは別のグループ。
+             */
+            xlsx: string;
+
+            /**
              * 表示項目「inspection」の文言として表示するローカライズ済み文言。
              */
             inspection: string;
@@ -593,8 +599,13 @@ export interface Messages {
             exportDocx: string;
 
             /**
+             * XLSX（Excel方眼紙）出力ボタンと保存ダイアログの確定ボタンに表示するローカライズ済み文言。
+             */
+            exportXlsx: string;
+
+            /**
              * 保存した印刷設定の選択欄の名前。リボン（出力タブ）と印刷設定パネルで共有する。
-             * リボンでは PDF・HTML・DOCX と並ぶため、印刷設定だけを保存していることが分かる語にする。
+             * リボンでは PDF・HTML・DOCX・XLSX と並ぶため、印刷設定だけを保存していることが分かる語にする。
              */
             outputPreset: string;
             /** 基準にするプリセットがなく、現在の設定がどのプリセットとも一致しない場合の選択肢。 */
@@ -885,6 +896,11 @@ export interface Messages {
              * ヘルプに表示する、DOCX（Word文書）出力の機能説明。
              */
             exportDocx: string;
+
+            /**
+             * ヘルプに表示する、XLSX（Excel方眼紙）出力の機能説明。
+             */
+            exportXlsx: string;
 
             /**
              * 表示項目「preflight」の文言として表示するローカライズ済み文言。
@@ -1909,6 +1925,16 @@ export interface Messages {
              * @param detail - 失敗の理由として通知に追加する詳細。
              */
             docxExportFailed: (detail: string) => string;
+            /**
+             * XLSX出力の完了をトーストで伝える文言を組み立てる。
+             * @param path - 書き込んだXLSXファイルの絶対パス。
+             */
+            xlsxExported: (path: string) => string;
+            /**
+             * XLSX出力の失敗をトーストで伝える文言を組み立てる。
+             * @param detail - 失敗の理由として通知に追加する詳細。
+             */
+            xlsxExportFailed: (detail: string) => string;
 
             /**
              * 表示項目「表セル・required」の文言として表示するローカライズ済み文言。
@@ -2211,6 +2237,31 @@ export interface Messages {
         docxExported: (path: string) => string;
 
         /**
+         * 信頼されていないワークスペースでXLSX出力を拒否するときの文言。
+         */
+        xlsxTrustRequired: string;
+
+        /**
+         * XLSX出力中の進捗通知の文言。
+         */
+        xlsxProgress: string;
+
+        /**
+         * XLSX出力の完了通知の文言を組み立てる。
+         * @param path - 書き込んだXLSXファイルの絶対パス。
+         */
+        xlsxExported: (path: string) => string;
+
+        /**
+         * XLSXは書き出せたが、変換エンジンが警告した内容（2つ目以降のリンク、欠けた画像、切り詰めなど）が
+         * 再現されていないことを知らせる完了通知の文言を組み立てる。
+         * @param path - 書き込んだXLSXファイルの絶対パス。
+         * @param count - エンジンが出した警告の件数（重複を除いた数）。
+         * @param details - 警告本文の要約（エンジンの英語の文言を先頭から最大3件つなぎ、残りがあれば「(+N)」を付けたもの）。
+         */
+        xlsxExportedWithWarnings: (path: string, count: number, details: string) => string;
+
+        /**
          * 開く操作のラベルとして表示するローカライズ済み文言。
          */
         open: string;
@@ -2491,6 +2542,7 @@ function createMessages(language: SupportedLanguage): Messages {
                  */ (level: number) => text('ribbon.labels.heading', { level }),
                 exportHtml: raw.ribbon.labels.exportHtml,
                 exportDocx: raw.ribbon.labels.exportDocx,
+                exportXlsx: raw.ribbon.labels.exportXlsx,
                 embedImages: raw.ribbon.labels.embedImages,
                 convertLinkedMarkdown: raw.ribbon.labels.convertLinkedMarkdown,
                 showOutlineSidebar: raw.ribbon.labels.showOutlineSidebar,
@@ -2770,6 +2822,14 @@ function createMessages(language: SupportedLanguage): Messages {
                  * DOCX出力の失敗をトーストで伝える文言を組み立てる。
                  * @param detail - 失敗の理由。
                  */ (detail: string) => text('app.toast.docxExportFailed', { detail }),
+                xlsxExported: /**
+                 * XLSX出力の完了をトーストで伝える文言を組み立てる。
+                 * @param path - 書き込んだXLSXファイルの絶対パス。
+                 */ (path: string) => text('app.toast.xlsxExported', { path }),
+                xlsxExportFailed: /**
+                 * XLSX出力の失敗をトーストで伝える文言を組み立てる。
+                 * @param detail - 失敗の理由。
+                 */ (detail: string) => text('app.toast.xlsxExportFailed', { detail }),
                 tableCellRequired: raw.app.toast.tableCellRequired,
                 cannotPasteTsv: raw.app.toast.cannotPasteTsv,
                 tableCopied: raw.app.toast.tableCopied,
@@ -2917,6 +2977,18 @@ function createMessages(language: SupportedLanguage): Messages {
              * DOCX出力の完了通知の文言を組み立てる。
              * @param path - 書き込んだDOCXファイルの絶対パス。
              */ (path: string) => text('host.docxExported', { path }),
+            xlsxTrustRequired: raw.host.xlsxTrustRequired,
+            xlsxProgress: raw.host.xlsxProgress,
+            xlsxExported: /**
+             * XLSX出力の完了通知の文言を組み立てる。
+             * @param path - 書き込んだXLSXファイルの絶対パス。
+             */ (path: string) => text('host.xlsxExported', { path }),
+            xlsxExportedWithWarnings: /**
+             * XLSX出力で再現されなかった内容があることを知らせる通知の文言を組み立てる。
+             * @param path - 書き込んだXLSXファイルの絶対パス。
+             * @param count - エンジンが出した警告の件数（重複を除いた数）。
+             * @param details - 警告本文の要約。
+             */ (path: string, count: number, details: string) => text('host.xlsxExportedWithWarnings', { path, count, details }),
             open: raw.host.open,
             saveCanceled: raw.host.saveCanceled,
             imageDocumentMustBeSaved: raw.host.imageDocumentMustBeSaved,

@@ -30,7 +30,7 @@ describe("savedPrintSettingsConfigurationEntries", () => {
       pdf.headingFontSizeH5, pdf.headingFontSizeH6, pdf.codeFontSize, pdf.lineHeight, pdf.paragraphSpacing,
     ].sort());
     expect(keys).not.toContain(GLOBAL_CONFIGURATION_KEYS.pdf.saveWithoutDialog);
-    expect(keys.filter((key) => /theme|^html\.|^docx\./i.test(key))).toEqual([]);
+    expect(keys.filter((key) => /theme|^html\.|^docx\.|^xlsx\./i.test(key))).toEqual([]);
     expect(keys).not.toContain(GLOBAL_CONFIGURATION_KEYS.previewFontFamily);
     expect(keys).toContain(GLOBAL_CONFIGURATION_KEYS.output.textReplacements);
     expect(entries).toContainEqual([GLOBAL_CONFIGURATION_KEYS.pdf.format, "A3"]);

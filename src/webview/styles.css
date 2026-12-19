@@ -211,6 +211,31 @@ button:disabled {
 }
 
 /*
+ * @style .ribbon-stacked-group
+ * 出力タブの DOCX・XLSX グループ。「同じフォルダへ直接出力」と出力ボタンを横に並べず縦に積み、横幅を 1 項目分に抑える。
+ * 折り返しを止めて項目を左端にそろえるため、どの言語でも段の数（2 段）は変わらない。
+ */
+.ribbon-group.ribbon-stacked-group .ribbon-controls {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+}
+
+/*
+ * @style .ribbon-two-row-group
+ * 出力タブの PDF グループ。項目を 2 段に固定して上から下、左から右の順に流し、
+ * 「印刷設定・印刷プレビュー」の列と「同じフォルダへ直接出力・PDF出力」の列を作る（DOCX・XLSX の縦並びと同じ見え方）。
+ * 折り返し配置では 1 段目だけが長くなり 2 段目の右に余白が残るため grid にする。列の幅は中身に合わせ、上限（330px）は外す。
+ */
+.ribbon-group.ribbon-two-row-group .ribbon-controls {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, auto);
+    justify-items: start;
+    max-width: none;
+}
+
+/*
  * @style .ribbon-split
  * 「本体＋▾」の分割ボタン（RibbonSplitMenuButton.tsx）。押していないときも外枠と区切り線を表示し、通常のボタンと見分けられるようにする。
  * 本体の下の小さい文字は、本体を押したときに入るもの。「▾」は 24px 以上の幅で押しやすくする。

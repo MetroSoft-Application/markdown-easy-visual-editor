@@ -149,7 +149,7 @@ interface Props {
   /**
    * Mermaid図の「draw.ioに変換」ボタンが押されたことを親へ通知する。
    * 指定した場合だけ、対話用プレビュー（deferMermaid）の描画済み・エラーの図にボタンを置く。
-   * 出力用ステージには渡さないため、HTML/PDF/DOCXにボタンは含まれない。
+   * 出力用ステージには渡さないため、HTML/PDF/DOCX/XLSXにボタンは含まれない。
    * @param request - 図のソースと、同じソースの図の中での出現順（0始まり）と総数。
    */
   onConvertMermaidToDrawio?: (request: MermaidDrawioRequest) => void;

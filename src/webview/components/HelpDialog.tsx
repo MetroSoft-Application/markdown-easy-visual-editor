@@ -170,6 +170,10 @@ export function HelpDialog({
           messages.ribbon.featureDescriptions.exportDocx,
         ],
         [
+          messages.ribbon.labels.exportXlsx,
+          messages.ribbon.featureDescriptions.exportXlsx,
+        ],
+        [
           messages.ribbon.labels.preflight,
           messages.ribbon.featureDescriptions.preflight,
         ],

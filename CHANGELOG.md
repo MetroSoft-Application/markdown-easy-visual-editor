@@ -111,3 +111,7 @@
 
 - Preserved multiline spreadsheet cells on paste.
 - Preserved multiline table cells when converting between Markdown and Textile.
+
+## 2.1.9
+
+- Added XLSX (Excel grid) export to the Export tab, the command palette, and the Explorer.

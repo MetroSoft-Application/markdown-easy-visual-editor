@@ -88,5 +88,9 @@ export const GLOBAL_CONFIGURATION_KEYS = {
     /** DOCX出力だけで切り替える設定。用紙・余白・文字組みはpdf.*を共用する。 */
     docx: {
         saveWithoutDialog: 'docx.saveWithoutDialog'
+    },
+    /** XLSX出力だけで切り替える設定。用紙・余白・ヘッダー/フッターはpdf.*を共用する。 */
+    xlsx: {
+        saveWithoutDialog: 'xlsx.saveWithoutDialog'
     }
 } as const;
